@@ -1,6 +1,7 @@
 //! The parts of a spec: reference repositories, the pull request, files, plan and comments.
 
-use super::{clone_url, host_path, issued_refresh};
+use super::credentials::issued_refresh;
+use super::{clone_url, host_path};
 use crate::connectors::Credential;
 use crate::engine::Engine;
 use crate::github::TokenScope;

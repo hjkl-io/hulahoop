@@ -1,7 +1,7 @@
 //! What the runner API says of build room: a claim that grants it, and where
 //! a run's request stands on every heartbeat.
 
-use super::RunEnvelope;
+use super::runs::RunEnvelope;
 use crate::capacity::Need;
 use crate::engine::{Engine, RoomState};
 use anyhow::Result;

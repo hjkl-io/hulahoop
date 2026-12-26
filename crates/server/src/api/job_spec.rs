@@ -1,7 +1,8 @@
 //! The job spec: everything the runner needs to execute one runner job.
 
+use super::credentials::issued_refresh;
 use super::spec_parts::{clone_token, project_repos};
-use super::{clone_url, host_path, issued_refresh};
+use super::{clone_url, host_path};
 use crate::branches;
 use crate::engine::Engine;
 use crate::mcp;
