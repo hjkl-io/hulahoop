@@ -2,7 +2,8 @@
 //! behind its base, which workflow runs of a commit failed, reading one run,
 //! re-running a run's failed jobs and merging the base into a pull request's branch.
 
-use super::{Github, GithubError, MAX_PAGES};
+use super::client::MAX_PAGES;
+use super::{Github, GithubError};
 use anyhow::Result;
 use reqwest::Method;
 use serde_json::{json, Value};
