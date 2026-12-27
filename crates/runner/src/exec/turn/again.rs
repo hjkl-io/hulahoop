@@ -10,6 +10,7 @@
 //! harness read, and a new process reads the current one the login watcher
 //! put in the home.
 
+use super::reminder::ReminderPass;
 use super::*;
 use std::mem;
 
