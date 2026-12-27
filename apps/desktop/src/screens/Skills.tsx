@@ -7,14 +7,14 @@ import {
   loadSkillUsage,
   loadSkills,
   setAgentSkills,
-  updateSkill,
   type Skill,
 } from "../api";
 import Icon from "../Icon";
 import PageHeader from "../PageHeader";
 import DetailPane from "../components/DetailPane";
+import SkillEditor, { useSkillSaves } from "../components/SkillEditor";
 import { useDetailPane } from "../detailPane";
-import { RichText } from "../components/prose";
+import { readSkillFile } from "../skillFile";
 import { useSkillCarriers, useSkillsCopy } from "./skillsData";
 
 /** The file a new skill starts from, so the front matter is right without being
@@ -28,39 +28,6 @@ description: What this skill does, and when an agent should use it.
 
 Write the steps the agent should follow.
 `;
-
-const NAME_RULE = /^[a-z0-9]+(-[a-z0-9]+)*$/;
-
-/** What a pasted `SKILL.md` says about itself, and what stops it being saved.
- *  The server applies the same rules; this copy exists so the dialog can say it
- *  while you type. */
-function readSkillFile(text: string) {
-  const issues: string[] = [];
-  let name = "";
-  let description = "";
-  const front = /^---\r?\n([\s\S]*?)\r?\n---/.exec(text);
-  if (!front) {
-    issues.push("Start the file with a --- block that has a name and a description.");
-  } else {
-    for (const line of front[1].split("\n")) {
-      const at = line.indexOf(":");
-      if (at < 0) continue;
-      const key = line.slice(0, at).trim();
-      const value = line
-        .slice(at + 1)
-        .trim()
-        .replace(/^["']|["']$/g, "");
-      if (key === "name") name = value;
-      else if (key === "description") description = value;
-    }
-  }
-  if (front && !name) issues.push("Add a name: line.");
-  else if (name && !NAME_RULE.test(name))
-    issues.push("Write the name in lowercase words joined by hyphens, like tests-first.");
-  if (front && !description)
-    issues.push("Add a description: line. Agents read it to decide when to load the skill.");
-  return { name, description, issues };
-}
 
 const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? "" : "s"}`;
 
@@ -83,15 +50,10 @@ export default function Skills({
   const { usage, setUsage, roster, setRoster } = useSkillCarriers(workspaceId, setError);
   const [busy, setBusy] = useState(false);
   const pane = useDetailPane("skills");
-  // "Saves as you type" is a promise the pane keeps: a pause in typing writes,
-  // and so does leaving the skill for another one.
-  const [status, setStatus] = useState<"idle" | "saving" | "saved" | "error">("idle");
-  const timer = useRef<number | null>(null);
-  const unsaved = useRef<string | null>(null);
+  const saves = useSkillSaves(latest, report, setError);
 
   const skill = skills.find((entry) => entry.id === selected) ?? null;
   const carried = (id: string) => usage[id] ?? [];
-  const issues = skill ? readSkillFile(`---\nname: ${skill.name}\ndescription: ${skill.description}\n---\n`).issues : [];
 
   async function reload(select?: string) {
     try {
@@ -151,72 +113,9 @@ export default function Skills({
     }
   }
 
-  /// Write one skill back. A broken name stops the write and leaves the reason
-  /// under the field, so the badge says "not saved" instead of failing silently.
-  async function persist(id: string) {
-    const entry = latest.current.find((row) => row.id === id);
-    unsaved.current = null;
-    if (!entry) return;
-    // The name is the skill's directory, so it is normalised the way the server
-    // normalises it and nothing else is gated: a missing description is a note
-    // under the field, not a reason to hold back the body.
-    const name = entry.name.trim().toLowerCase().replace(/\s+/g, "-");
-    if (!NAME_RULE.test(name)) {
-      setStatus("idle");
-      return;
-    }
-    setStatus("saving");
-    report();
-    try {
-      await updateSkill(id, {
-        name,
-        description: entry.description,
-        source: entry.source,
-      });
-      report();
-      setStatus("saved");
-      setError(null);
-    } catch (problem) {
-      setStatus("error");
-      setError(problem instanceof Error ? problem.message : String(problem));
-    }
-  }
-
-  function schedule(id: string) {
-    unsaved.current = id;
-    if (timer.current) window.clearTimeout(timer.current);
-    timer.current = window.setTimeout(() => {
-      timer.current = null;
-      void persist(id);
-    }, 700);
-  }
-
-  /// Write now, because the pane is about to show another skill.
-  function flush() {
-    if (timer.current) {
-      window.clearTimeout(timer.current);
-      timer.current = null;
-    }
-    const pending = unsaved.current;
-    if (pending) void persist(pending);
-  }
-
-  // A closed window is not a reason to lose the last thing typed.
-  useEffect(() => {
-    return () => {
-      if (timer.current) window.clearTimeout(timer.current);
-      const pending = unsaved.current;
-      if (pending) void persist(pending);
-    };
-    // `persist` reads only refs and the stable callbacks of `useSkillsCopy`.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
   async function remove(skill: Skill) {
     // A pending write would land on a row that is about to be gone.
-    if (timer.current) window.clearTimeout(timer.current);
-    timer.current = null;
-    unsaved.current = null;
+    saves.drop();
     setBusy(true);
     try {
       await deleteSkill(skill.id);
@@ -232,15 +131,14 @@ export default function Skills({
 
   // Closing unmounts the editor; the last edit must not wait on the timer.
   function closeDetail() {
-    flush();
+    saves.flush();
     pane.close();
   }
 
   function edit(change: Partial<Skill>) {
     if (!skill) return;
     setSkills((all) => all.map((entry) => (entry.id === skill.id ? { ...entry, ...change } : entry)));
-    setStatus("idle");
-    schedule(skill.id);
+    saves.touch(skill.id);
   }
 
   return (
@@ -271,7 +169,7 @@ export default function Skills({
               className="skill"
               aria-selected={pane.open && selected === entry.id}
               onClick={() => {
-                flush();
+                saves.flush();
                 setSelected(entry.id);
                 setConfirmDelete(null);
                 pane.show();
@@ -291,109 +189,18 @@ export default function Skills({
         {pane.open ? (
           <DetailPane closable={pane.closable} title="Skill" label="Close Skills detail" onClose={closeDetail}>
           {skill ? (
-            <div className="skills-pane">
-              <div>
-                <h2>{skill.name}</h2>
-                {skill.description ? <p className="skill-desc title">{skill.description}</p> : null}
-                {issues.length ? (
-                  <ul className="skill-issues" role="alert">
-                    {issues.map((issue) => (
-                      <li key={issue}>{issue}</li>
-                    ))}
-                  </ul>
-                ) : null}
-              </div>
-
-              <div className="field">
-                <div className="row spread">
-                  <span className="field-label" id={`skill-used-${skill.id}`}>
-                    Used by
-                  </span>
-                  <span className="skill-meta">
-                    {carried(skill.id).length} of {roster.length} agents
-                  </span>
-                </div>
-                <div className="tgl-group" role="group" aria-labelledby={`skill-used-${skill.id}`}>
-                  {roster.map((agent) => {
-                    const carries = agent.skills.some((picked) => picked.id === skill.id);
-                    return (
-                      <button
-                        key={agent.id}
-                        type="button"
-                        className="tgl"
-                        aria-pressed={carries}
-                        onClick={() => void toggle(agent.id, skill.id)}
-                      >
-                        {agent.name}
-                      </button>
-                    );
-                  })}
-                </div>
-                <p className="skill-meta">
-                  Edit the text once and every agent that uses this skill gets the change.
-                </p>
-              </div>
-
-                <>
-                  <div className="field">
-                    <span className="field-label">Name</span>
-                    <input type="text" value={skill.name} onChange={(event) => edit({ name: event.target.value })} />
-                  </div>
-                  <div className="field">
-                    <span className="field-label">Description</span>
-                    <input
-                      type="text"
-                      placeholder="one line: the task it fits"
-                      value={skill.description}
-                      onChange={(event) => edit({ description: event.target.value })}
-                    />
-                  </div>
-                  <div className="field">
-                    <div className="row spread">
-                      <span className="field-label">SKILL.md</span>
-                      <span className={status === "error" ? "skill-meta bad" : "skill-meta"}>
-                        {status === "saving"
-                          ? "Saving…"
-                          : status === "saved"
-                            ? "Saved"
-                            : status === "error"
-                              ? "Not saved"
-                              : "Saves as you type"}
-                      </span>
-                    </div>
-                    <RichText
-                      value={skill.source}
-                      ariaLabel={`${skill.name} body`}
-                      placeholder="The knowledge itself, in markdown."
-                      minHeight={320}
-                      onChange={(source) => edit({ source })}
-                    />
-                  </div>
-                  <div className="row">
-                    {confirmDelete === skill.id ? null : (
-                      <button className="ghost" disabled={busy} onClick={() => setConfirmDelete(skill.id)}>
-                        Delete skill
-                      </button>
-                    )}
-                  </div>
-                  {confirmDelete === skill.id ? (
-                    <div className="review-bar" role="alert">
-                      <span className="od-fill">
-                        <strong>Delete “{skill.name}”?</strong>{" "}
-                        {carried(skill.id).length
-                          ? `${plural(carried(skill.id).length, "agent")} will lose it.`
-                          : "No agent uses it."}
-                      </span>
-                      <button className="ghost" onClick={() => setConfirmDelete(null)}>
-                        Cancel
-                      </button>
-                      <button className="danger" disabled={busy} onClick={() => void remove(skill)}>
-                        Delete
-                      </button>
-                    </div>
-                  ) : null}
-                </>
-            </div>
+            <SkillEditor
+              skill={skill}
+              roster={roster}
+              usedBy={carried(skill.id)}
+              status={saves.status}
+              busy={busy}
+              confirming={confirmDelete === skill.id}
+              onEdit={edit}
+              onToggle={(agentId) => void toggle(agentId, skill.id)}
+              onConfirm={(asking) => setConfirmDelete(asking ? skill.id : null)}
+              onDelete={() => void remove(skill)}
+            />
           ) : (
             <div className="skills-pane">
               <div className="empty">
