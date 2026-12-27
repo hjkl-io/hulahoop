@@ -3,6 +3,7 @@
 //! "Update branch" there is a merge of a newer `main` into the branch.
 
 use super::*;
+use std::fs;
 use std::process::Command;
 use uuid::Uuid;
 
