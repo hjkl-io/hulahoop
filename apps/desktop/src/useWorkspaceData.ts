@@ -82,9 +82,14 @@ export function useWorkspaceData({ workspace, includeDone, projectFilter, setErr
   // Bumped when the Skills screen hands its list back: a refresh started before
   // that would otherwise put older skills into App's copy.
   const skillsEpoch = useRef(0);
+  // A screen's write or callback can land after a workspace switch; it then
+  // belongs to a workspace no longer on screen and must not reach App's copy.
+  const shownWorkspace = useRef<string | null>(null);
+  shownWorkspace.current = workspace?.id ?? null;
 
   const refresh = useCallback(async () => {
     if (!workspace) return;
+    if (workspace.id !== shownWorkspace.current) return;
     const ticket = ++refreshTicket.current;
     const epoch = skillsEpoch.current;
     try {
@@ -100,7 +105,7 @@ export function useWorkspaceData({ workspace, includeDone, projectFilter, setErr
           // Reads the server's cache, never GitHub; a count it cannot give keeps the last one.
           loadOpenPullRequestCount().catch(() => null),
         ]);
-      if (ticket !== refreshTicket.current) return;
+      if (ticket !== refreshTicket.current || workspace.id !== shownWorkspace.current) return;
       setIssues(nextIssues);
       setListFor(workspace.id);
       setListHasDone(includeDone);
@@ -113,15 +118,13 @@ export function useWorkspaceData({ workspace, includeDone, projectFilter, setErr
       if (nextPrs !== null) setOpenPrs(nextPrs);
       setError(null);
     } catch (cause) {
-      if (ticket === refreshTicket.current) setError(String(cause instanceof Error ? cause.message : cause));
+      if (ticket === refreshTicket.current && workspace.id === shownWorkspace.current) {
+        setError(String(cause instanceof Error ? cause.message : cause));
+      }
     }
   }, [workspace, includeDone, projectFilter, setError]);
   // Stable, so the pull request screen does not reload its list every time the app re-renders.
   const refreshQuietly = useCallback(() => void refresh(), [refresh]);
-  // A screen's write can land after a workspace switch; its copy then belongs
-  // to a workspace no longer on screen and must not become App's.
-  const shownWorkspace = useRef<string | null>(null);
-  shownWorkspace.current = workspace?.id ?? null;
   const keepSkills = useCallback((from: string, list: Skill[]) => {
     if (from !== shownWorkspace.current) return;
     skillsEpoch.current += 1;
