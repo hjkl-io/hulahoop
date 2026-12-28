@@ -1,3 +1,4 @@
+use super::client_pulls::graphql_url;
 use super::*;
 use rsa::pkcs8::{EncodePrivateKey, LineEnding};
 
