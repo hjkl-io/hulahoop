@@ -16,7 +16,7 @@ const MOVED: [&str; 4] = [
 
 /// The four openers, by file under `src/`.
 const OPENERS: [(&str, &str); 4] = [
-    ("engine/runner_api.rs", "complete_job"),
+    ("engine/runner_api/jobs.rs", "complete_job"),
     ("engine/lumi_questions.rs", "ask_for_lumi"),
     ("routines/clock.rs", "expire_stuck"),
     ("services/release_writings.rs", "fail"),
