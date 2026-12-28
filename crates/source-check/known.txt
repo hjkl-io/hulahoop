@@ -3,7 +3,6 @@
 long 538 crates/cli/src/main.rs
 long 594 crates/runner/src/exec/github.rs
 long 543 crates/runner/src/exec/home.rs
-long 706 crates/runner/src/resources.rs
 long 538 crates/runner/src/sandbox.rs
 long 622 crates/runner/src/vcs.rs
 long 585 crates/server/src/auth.rs
