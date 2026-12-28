@@ -138,7 +138,7 @@ impl Engine {
             &TokenScope::release(grant.workflows),
         )
         .await?;
-        Ok(Ok((Github::new(&self.github_api, &token), grant.repo)))
+        Ok(Ok((self.github(&token), grant.repo)))
     }
 
     async fn existing_page(

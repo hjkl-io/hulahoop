@@ -2,15 +2,17 @@
 
 use std::collections::HashMap;
 use std::mem;
-use std::sync::{Mutex, MutexGuard};
+use std::sync::{Mutex, MutexGuard, OnceLock};
 use std::time::Duration;
 use std::time::Instant as StdInstant;
 
 use chrono::{DateTime, Utc};
+use reqwest::Client;
 use tokio::sync;
 use tokio::sync::Notify;
 use uuid::Uuid;
 
+use crate::github::http_client;
 use crate::moments::moment;
 
 /// What wakes the background sync before its interval is up, and which
@@ -55,6 +57,7 @@ impl SyncSignal {
 pub struct GithubCache {
     app_tokens: Mutex<HashMap<(String, String), (String, StdInstant)>>,
     rate_limited_until: Mutex<Option<DateTime<Utc>>>,
+    http: OnceLock<Client>,
 }
 
 /// An installation token is good for an hour; ten minutes are left as margin.
@@ -68,6 +71,13 @@ fn locked<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 }
 
 impl GithubCache {
+    /// The one HTTP client every [`Github`](crate::github::Github) shares, so
+    /// connections to GitHub are kept between requests and between actions
+    /// instead of opened again for each.
+    pub(crate) fn http(&self) -> Client {
+        self.http.get_or_init(http_client).clone()
+    }
+
     pub(super) fn app_token(&self, owner: &str, name: &str) -> Option<String> {
         let tokens = locked(&self.app_tokens);
         tokens

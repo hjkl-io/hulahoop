@@ -53,6 +53,7 @@ mod cache;
 mod conflict_check;
 mod description;
 mod detail;
+mod detail_out;
 mod feedback;
 mod gate;
 mod given_text;

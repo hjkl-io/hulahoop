@@ -7,7 +7,7 @@ use hulahoop_core::IssueStatus;
 use serde_json::Value;
 use uuid::Uuid;
 
-use super::detail::review_sent_detail;
+use super::detail_out::detail_of;
 use super::{DiffSide, PullRequestComment, PullRequestDetail, ReviewEvent, NO_TOKEN_REASON};
 use crate::engine::Engine;
 use crate::services::pull_requests::PendingComment;
@@ -111,19 +111,23 @@ impl Engine {
             })
             .collect();
 
-        // The same gate the buttons show, on what GitHub says now.
-        let fresh = self
-            .fresh_pull(&github, &repo, number, Some(&login))
+        // The same gate the buttons show, on what GitHub says now. The rest of
+        // the detail is read beside it, so nothing is read after the review.
+        let mut read = self
+            .read_detail(&github, &repo, number, Some(&login))
             .await?;
         let blocked = match event {
-            ReviewEvent::Approve => &fresh.gate.approve_blocked_reason,
-            ReviewEvent::RequestChanges => &fresh.gate.review_blocked_reason,
+            ReviewEvent::Approve => &read.fresh.gate.approve_blocked_reason,
+            ReviewEvent::RequestChanges => &read.fresh.gate.review_blocked_reason,
         };
         if let Some(reason) = blocked {
             bail!("{reason}");
         }
+        let last_merge_method = PullRequestService::new(&self.db)
+            .last_merge_method(repo_id)
+            .await?;
 
-        github
+        let sent = github
             .create_review(
                 &repo.owner,
                 &repo.name,
@@ -143,48 +147,72 @@ impl Engine {
                 "the review was sent, but its comments stay pending here: {error:#}"
             );
         }
-
         if event == ReviewEvent::RequestChanges {
-            if let Some(issue) = IssueService::new(&self.db)
-                .find_by_pull_request(repo_id, number)
-                .await?
-            {
-                if issue.status_enum() == IssueStatus::InReview {
-                    let mut text = format!("Changes requested on pull request #{number}.");
-                    if let Some(note) = note {
-                        text.push_str("\n\n");
-                        text.push_str(note);
-                    }
-                    if !pending.is_empty() {
-                        text.push_str("\n\nLine comments:");
-                        for comment in &pending {
-                            text.push_str(&format!(
-                                "\n- `{}` line {}: {}",
-                                comment.path, comment.line, comment.body
-                            ));
-                        }
-                    }
-                    if let Err(error) = self.request_changes(issue.id, &text).await {
-                        tracing::warn!(
-                            number,
-                            "the review was sent, but the task was not sent back: {error:#}"
-                        );
-                    }
-                }
-            }
+            self.send_task_back(repo_id, number, note, &pending).await;
         }
 
-        match self.pull_request_detail(repo_id, number).await {
-            Ok(Some(detail)) => Ok(detail),
-            outcome => {
-                if let Err(error) = &outcome {
-                    tracing::warn!(
-                        number,
-                        "the review was sent, but reading it back failed: {error:#}"
-                    );
-                }
-                Ok(review_sent_detail(fresh))
+        // After the task's move, which the gate reads too.
+        read.fresh.reviews.push(sent);
+        if let Err(error) = self.regate(&repo, &mut read.fresh, Some(&login)).await {
+            tracing::warn!(
+                number,
+                "the review was sent, but recording it failed: {error:#}"
+            );
+        }
+        let sent_comments = pending
+            .into_iter()
+            .map(|row| PullRequestComment {
+                pending: false,
+                only_in_hulahoop: false,
+                ..comment_out(row, Some(&login))
+            })
+            .collect();
+        Ok(detail_of(read, last_merge_method, sent_comments, false))
+    }
+
+    /// A change request sends the linked task in review back to In progress,
+    /// with the note and the line comments as what was asked. A failure is
+    /// logged: the review it follows was already sent.
+    async fn send_task_back(
+        &self,
+        repo_id: Uuid,
+        number: i64,
+        note: Option<&str>,
+        pending: &[PendingComment],
+    ) {
+        let issue = match IssueService::new(&self.db)
+            .find_by_pull_request(repo_id, number)
+            .await
+        {
+            Ok(Some(issue)) if issue.status_enum() == IssueStatus::InReview => issue,
+            Ok(_) => return,
+            Err(error) => {
+                tracing::warn!(
+                    number,
+                    "the review was sent, but its task could not be read: {error:#}"
+                );
+                return;
             }
+        };
+        let mut text = format!("Changes requested on pull request #{number}.");
+        if let Some(note) = note {
+            text.push_str("\n\n");
+            text.push_str(note);
+        }
+        if !pending.is_empty() {
+            text.push_str("\n\nLine comments:");
+            for comment in pending {
+                text.push_str(&format!(
+                    "\n- `{}` line {}: {}",
+                    comment.path, comment.line, comment.body
+                ));
+            }
+        }
+        if let Err(error) = self.request_changes(issue.id, &text).await {
+            tracing::warn!(
+                number,
+                "the review was sent, but the task was not sent back: {error:#}"
+            );
         }
     }
 

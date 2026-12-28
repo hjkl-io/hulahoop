@@ -14,6 +14,12 @@ use futures::stream;
 use std::future::Future;
 
 impl Engine {
+    /// A client for `token` on the server's GitHub API base, sharing the one
+    /// HTTP client the engine keeps.
+    pub(crate) fn github(&self, token: &str) -> Github {
+        Github::new(self.github_cache.http(), &self.github_api, token)
+    }
+
     /// The person's GitHub account, if they gave a token.
     pub async fn github_account(&self) -> Result<Option<GithubAccount>> {
         Ok(self.token_row().await?.map(|row| GithubAccount {
@@ -34,7 +40,7 @@ impl Engine {
         if token.is_empty() {
             bail!("the token is empty");
         }
-        let github = Github::new(&self.github_api, token);
+        let github = self.github(token);
         let user = github
             .user()
             .await
@@ -139,7 +145,7 @@ impl Engine {
             return Ok(None);
         };
         let token = self.vault()?.open_string(&row.secret_ciphertext)?;
-        Ok(Some((Github::new(&self.github_api, &token), row.login)))
+        Ok(Some((self.github(&token), row.login)))
     }
 
     /// A client for reading one repository as the App, with its installation
@@ -147,7 +153,7 @@ impl Engine {
     /// kept for most of their hour.
     pub(super) async fn app_github(&self, owner: &str, name: &str) -> Result<Option<Github>> {
         if let Some(token) = self.github_cache.app_token(owner, name) {
-            return Ok(Some(Github::new(&self.github_api, &token)));
+            return Ok(Some(self.github(&token)));
         }
         let Some(jwt) = self.github_token().await? else {
             return Ok(None);
@@ -162,7 +168,7 @@ impl Engine {
         )
         .await?;
         self.github_cache.keep_app_token(owner, name, &token);
-        Ok(Some(Github::new(&self.github_api, &token)))
+        Ok(Some(self.github(&token)))
     }
 
     /// The login the App's own pull requests are authored by, when it is known.

@@ -305,15 +305,34 @@ impl Github {
         }
     }
 
-    /// Deletes a branch, as GitHub's own button does after a merge.
+    /// Deletes a branch, as GitHub's own button does after a merge. A branch
+    /// GitHub says is already gone counts as deleted.
     pub async fn delete_branch(&self, owner: &str, repo: &str, branch: &str) -> Result<()> {
-        self.send(
-            reqwest::Method::DELETE,
-            &format!("/repos/{owner}/{repo}/git/refs/heads/{branch}"),
-            &[],
-            None,
-        )
-        .await?;
-        Ok(())
+        match self
+            .send(
+                reqwest::Method::DELETE,
+                &format!("/repos/{owner}/{repo}/git/refs/heads/{branch}"),
+                &[],
+                None,
+            )
+            .await
+        {
+            Err(error) if !branch_already_gone(&error) => Err(error),
+            _ => Ok(()),
+        }
+    }
+}
+
+/// GitHub's answer to deleting a branch that is not there: a 404, or a 422
+/// saying the reference does not exist. Any other refusal, such as a
+/// protected branch, is a real one.
+fn branch_already_gone(error: &anyhow::Error) -> bool {
+    let Some(error) = GithubError::of(error) else {
+        return false;
+    };
+    match error.status {
+        Some(404) => true,
+        Some(422) => error.message.contains("Reference does not exist"),
+        _ => false,
     }
 }

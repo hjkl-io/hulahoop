@@ -7,7 +7,7 @@ use super::releases::{ReleasePreview, RepoReleases};
 use super::{engine, owner_only, releases, signed_in};
 use crate::engine::Engine;
 use crate::github;
-use crate::github::{Github, TokenScope};
+use crate::github::TokenScope;
 use crate::model::Repo;
 use crate::services::repos::settings::{Edit, Recording};
 use crate::services::repos::tool_folders::ToolFolder;
@@ -128,9 +128,7 @@ pub(super) async fn github_repo_empty(engine: &Engine, full_name: &str) -> Resul
         &TokenScope::clone(),
     )
     .await?;
-    let has_commits = Github::new(&engine.github_api, &token)
-        .has_commits(owner, name)
-        .await?;
+    let has_commits = engine.github(&token).has_commits(owner, name).await?;
     Ok(!has_commits)
 }
 

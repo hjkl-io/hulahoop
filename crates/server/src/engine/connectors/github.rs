@@ -3,7 +3,7 @@
 
 use crate::connectors::KIND_GITHUB_APP;
 use crate::engine::*;
-use crate::github::{Github, TokenScope, PROVIDER};
+use crate::github::{TokenScope, PROVIDER};
 use crate::services::{ConnectorService, RepoService};
 
 impl Engine {
@@ -152,9 +152,7 @@ impl Engine {
         let Some(token) = self.agent_github_token(Some(repo)).await else {
             return Ok(None);
         };
-        let body = Github::new(&self.github_api, &token)
-            .repo(&owner, &name)
-            .await?;
+        let body = self.github(&token).repo(&owner, &name).await?;
         Ok(body["description"].as_str().map(str::to_string))
     }
 }
