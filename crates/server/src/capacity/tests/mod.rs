@@ -3,6 +3,7 @@ use crate::capacity::reason::Reason;
 use crate::db;
 use crate::db::Db;
 use crate::engine::RunCompletion;
+use crate::model::Run;
 use crate::services::IssueService;
 use chrono::Duration;
 use std::path::PathBuf;
