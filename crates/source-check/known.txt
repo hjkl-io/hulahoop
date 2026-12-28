@@ -8,6 +8,5 @@ long 622 crates/runner/src/vcs.rs
 long 585 crates/server/src/auth.rs
 long 635 crates/server/src/capacity.rs
 long 560 crates/server/src/engine.rs
-long 675 crates/server/src/engine/connectors.rs
 long 575 crates/server/src/engine/issues.rs
 long 593 crates/server/src/signin.rs
