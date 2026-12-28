@@ -1,7 +1,6 @@
 //! [`Github`], the REST client bound to one token, and [`GithubError`], why a
 //! call failed and when a rate limit lifts.
 
-use super::http_client;
 use anyhow::{anyhow, Result};
 use reqwest::header::HeaderMap;
 use std::error;
@@ -115,9 +114,11 @@ pub(super) const PAGE_SIZE: usize = 100;
 pub(super) const MAX_PAGES: usize = 30;
 
 impl Github {
-    pub fn new(base: &str, token: &str) -> Self {
+    /// A client for `token` that sends its requests through `http`, the
+    /// server's shared connection pool.
+    pub fn new(http: reqwest::Client, base: &str, token: &str) -> Self {
         Self {
-            http: http_client(),
+            http,
             base: base.trim_end_matches('/').to_string(),
             token: token.to_string(),
         }

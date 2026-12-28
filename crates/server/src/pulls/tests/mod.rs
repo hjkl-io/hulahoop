@@ -12,24 +12,29 @@ use crate::gql;
 use crate::gql::testing::schema_as_owner;
 use crate::services::pull_requests::CachedPull;
 use crate::services::{IssueService, PullRequestService};
-use axum::extract::{Path as UrlPath, Query, State};
+use axum::extract::{ConnectInfo, Path as UrlPath, Query, Request, State};
 use axum::http::{HeaderMap, StatusCode};
-use axum::routing;
+use axum::middleware::Next;
+use axum::response::{IntoResponse, Response};
 use axum::routing::{delete, get, put};
 use axum::Json;
+use axum::{middleware, routing};
 use chrono::{DateTime, Utc};
 use futures::StreamExt;
 use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::future::Future;
+use std::net::SocketAddr;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use std::{env, fs};
 use tokio::net::TcpListener;
+use tokio::sync::Notify;
 use tokio::time;
 use uuid::Uuid;
 
+mod actions;
 mod ci_state;
 mod conflict_check;
 pub(crate) mod fake_upkeep;
@@ -68,6 +73,45 @@ pub(crate) struct Fake {
     rest_comments: Option<Vec<Value>>,
     /// Compare, workflow runs, re-runs and branch updates.
     pub(crate) upkeep: fake_upkeep::Upkeep,
+    /// Every request, in the order it arrived.
+    pub(crate) requests: Vec<Asked>,
+    /// A path whose requests wait for the `Notify` before they are answered.
+    pub(crate) hold: Option<(String, Arc<Notify>)>,
+}
+
+/// One request the fake GitHub received. One peer address is one connection.
+#[derive(Debug, Clone)]
+pub(crate) struct Asked {
+    pub(crate) method: String,
+    pub(crate) path: String,
+    pub(crate) peer: SocketAddr,
+}
+
+/// Records each request before its handler runs, and holds back the one
+/// path a test asked to hold. The fake's mutex is let go before the wait.
+async fn record(
+    State(fake): State<Shared>,
+    ConnectInfo(peer): ConnectInfo<SocketAddr>,
+    request: Request,
+    next: Next,
+) -> Response {
+    let path = request.uri().path().to_string();
+    let held = {
+        let mut fake = fake.lock().unwrap();
+        fake.requests.push(Asked {
+            method: request.method().to_string(),
+            path: path.clone(),
+            peer,
+        });
+        fake.hold
+            .as_ref()
+            .filter(|(held, _)| *held == path)
+            .map(|(_, notify)| notify.clone())
+    };
+    if let Some(notify) = held {
+        notify.notified().await;
+    }
+    next.run(request).await
 }
 
 pub(crate) type Shared = Arc<Mutex<Fake>>;
@@ -211,11 +255,20 @@ async fn post_review(
         Some("APPROVE") => "APPROVED",
         _ => "CHANGES_REQUESTED",
     };
-    fake.reviews.entry(number).or_default().push(json!({
-        "user": { "login": ME }, "state": state, "body": body["body"],
-        "submitted_at": "2026-01-02T00:00:00Z"
-    }));
-    (StatusCode::OK, Json(json!({ "id": 1, "state": state })))
+    let head = fake
+        .pulls
+        .iter()
+        .find(|p| p["number"] == number)
+        .map(|p| p["head"]["sha"].clone())
+        .unwrap_or(Value::Null);
+    let id = fake.posted_reviews.len();
+    // GitHub answers with the review it created, as the list returns it.
+    let review = json!({
+        "id": id, "user": { "login": ME }, "state": state, "body": body["body"],
+        "commit_id": head, "submitted_at": "2026-01-02T00:00:00Z"
+    });
+    fake.reviews.entry(number).or_default().push(review.clone());
+    (StatusCode::OK, Json(review))
 }
 
 async fn comments(
@@ -297,17 +350,18 @@ async fn delete_branch(
     State(fake): State<Shared>,
     headers: HeaderMap,
     UrlPath((_, _, branch)): UrlPath<(String, String, String)>,
-) -> StatusCode {
+) -> Response {
     if !authorized(&headers) {
-        return StatusCode::UNAUTHORIZED;
+        return StatusCode::UNAUTHORIZED.into_response();
     }
     let mut fake = fake.lock().unwrap();
     let before = fake.branches.len();
     fake.branches.retain(|b| b != &branch);
     if fake.branches.len() < before {
-        StatusCode::NO_CONTENT
+        StatusCode::NO_CONTENT.into_response()
     } else {
-        StatusCode::UNPROCESSABLE_ENTITY
+        // GitHub's own words for a branch that is already gone.
+        refused(StatusCode::UNPROCESSABLE_ENTITY, "Reference does not exist").into_response()
     }
 }
 
@@ -407,11 +461,14 @@ async fn fake_github(fake: Shared) -> String {
             get(annotations),
         )
         .route("/graphql", routing::post(graphql));
-    let app = fake_upkeep::routes(app).with_state(fake);
+    let app = fake_upkeep::routes(app)
+        .layer(middleware::from_fn_with_state(fake.clone(), record))
+        .with_state(fake);
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let address = listener.local_addr().unwrap();
     tokio::spawn(async move {
-        let _ = axum::serve(listener, app).await;
+        let service = app.into_make_service_with_connect_info::<SocketAddr>();
+        let _ = axum::serve(listener, service).await;
     });
     format!("http://{address}")
 }

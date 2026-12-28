@@ -6,14 +6,12 @@ use hulahoop_core::IssueStatus;
 use serde_json::Value;
 use uuid::Uuid;
 
-use super::reading::timestamp;
 use super::upkeep::AskedNow;
 use super::{
     review_state, LinkedRepo, MergeMethod, MergeableState, PullRequest, ReviewState,
     NO_TOKEN_REASON,
 };
 use crate::engine::Engine;
-use crate::github::Github;
 use crate::services::{IssueService, PullRequestService};
 
 impl Engine {
@@ -72,8 +70,10 @@ impl Engine {
         // GitHub merged it. From here on nothing may report a failure, or the
         // person would press Merge again on a merged pull request: what goes
         // wrong is logged, and the next sync catches the cache up.
+        let at = Utc::now().to_rfc3339();
+        let pull = merged_pull(&fresh.pull, merged["sha"].as_str(), &at);
         if let Err(error) = self
-            .after_merge(&repo, &github, number, method, &merged)
+            .after_merge(&repo, number, method, &pull, merged["sha"].as_str(), &at)
             .await
         {
             tracing::warn!(repo = %repo.full_name(), number, "merged on GitHub, but recording it failed: {error:#}");
@@ -102,33 +102,32 @@ impl Engine {
     }
 
     /// What follows a merge GitHub accepted: the preselected method, the
-    /// cached row and the linked task.
+    /// cached row and the linked task, all from what was read before the merge
+    /// and GitHub's answer to it (`sha`, at `at`).
     async fn after_merge(
         &self,
         repo: &LinkedRepo,
-        github: &Github,
         number: i64,
         method: MergeMethod,
-        merged: &Value,
+        pull: &Value,
+        sha: Option<&str>,
+        at: &str,
     ) -> Result<()> {
         PullRequestService::new(&self.db)
             .set_last_merge_method(repo.id, method.as_github())
             .await?;
 
-        let pull = github.pull(&repo.owner, &repo.name, number).await.ok();
-        if let Some(pull) = &pull {
-            let before = PullRequestService::new(&self.db)
-                .find(repo.id, number)
-                .await?;
-            self.store_pull(
-                repo,
-                pull,
-                review_state(pull, &[]),
-                AskedNow::default(),
-                before.as_ref(),
-            )
+        let before = PullRequestService::new(&self.db)
+            .find(repo.id, number)
             .await?;
-        }
+        self.store_pull(
+            repo,
+            pull,
+            review_state(pull, &[]),
+            AskedNow::default(),
+            before.as_ref(),
+        )
+        .await?;
 
         // The merge moved a base branch, which can put any other open pull
         // request in conflict without GitHub changing its `updated_at`. Their
@@ -140,22 +139,36 @@ impl Engine {
         self.request_pull_sync(Some(repo.id));
         self.pull_sync.checks.notify_one();
 
-        if let Some(issue) = IssueService::new(&self.db)
+        let Some(issue) = IssueService::new(&self.db)
             .find_by_pull_request(repo.id, number)
             .await?
-        {
-            if issue.status_enum() == IssueStatus::InReview {
-                let revision = merged["sha"]
-                    .as_str()
-                    .or_else(|| pull.as_ref().and_then(|p| p["merge_commit_sha"].as_str()))
-                    .map(str::to_string);
-                if let Some(revision) = revision {
-                    let merged_at = pull.as_ref().and_then(|p| timestamp(&p["merged_at"]));
-                    self.record_github_merge(issue.id, repo.id, &revision, merged_at)
-                        .await?;
-                }
-            }
+        else {
+            return Ok(());
+        };
+        if issue.status_enum() != IssueStatus::InReview {
+            return Ok(());
         }
+        let Some(sha) = sha else {
+            tracing::warn!(repo = %repo.full_name(), number, "GitHub's merge answer named no commit; the task stays in review until the sync");
+            return Ok(());
+        };
+        self.record_github_merge(issue.id, repo.id, sha, Some(at.to_string()))
+            .await?;
         Ok(())
     }
+}
+
+/// `pull` as the merge GitHub just accepted leaves it. `updated_at` stays as
+/// read, so the sync that follows still sees GitHub's newer row and writes
+/// GitHub's own merge time over this one.
+fn merged_pull(pull: &Value, sha: Option<&str>, at: &str) -> Value {
+    let mut merged = pull.clone();
+    merged["state"] = Value::from("closed");
+    merged["merged"] = Value::from(true);
+    merged["merged_at"] = Value::from(at);
+    merged["closed_at"] = Value::from(at);
+    if let Some(sha) = sha {
+        merged["merge_commit_sha"] = Value::from(sha);
+    }
+    merged
 }

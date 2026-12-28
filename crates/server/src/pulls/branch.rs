@@ -34,7 +34,9 @@ impl Engine {
     }
 
     /// Deletes the branch of a merged pull request on GitHub, with the
-    /// person's token, and returns the pull request as it now reads.
+    /// person's token, and returns the pull request as it now reads. The
+    /// detail is read before the delete; afterwards the branch is gone, which
+    /// is all the delete changed.
     pub async fn delete_pull_request_branch(
         &self,
         repo_id: Uuid,
@@ -44,30 +46,27 @@ impl Engine {
             .linked_repo(repo_id)
             .await?
             .ok_or_else(|| anyhow!("no linked GitHub repository has id {repo_id}"))?;
-        let Some((github, _)) = self.personal_github().await? else {
+        let Some((github, login)) = self.personal_github().await? else {
             bail!("{NO_TOKEN_REASON}");
         };
-        let pull = github.pull(&repo.owner, &repo.name, number).await?;
-        if !is_merged(&pull) {
+        let read = self
+            .read_detail(&github, &repo, number, Some(&login))
+            .await?;
+        let pull = &read.fresh.pull;
+        if !is_merged(pull) {
             bail!("#{number} is not merged; its branch stays until it is");
         }
-        if !same_repository(&repo, &pull) {
+        if !same_repository(&repo, pull) {
             bail!("#{number} comes from another repository, so its branch is not yours to delete");
         }
         let branch = pull["head"]["ref"].as_str().unwrap_or_default();
         if branch.is_empty() {
             bail!("GitHub names no branch for #{number}");
         }
-        if github
-            .branch_exists(&repo.owner, &repo.name, branch)
-            .await?
-        {
-            github
-                .delete_branch(&repo.owner, &repo.name, branch)
-                .await?;
-        }
-        self.pull_request_detail(repo_id, number)
-            .await?
-            .ok_or_else(|| anyhow!("pull request #{number} vanished"))
+        github
+            .delete_branch(&repo.owner, &repo.name, branch)
+            .await?;
+        self.detail_out(repo_id, number, read, Some(&login), false)
+            .await
     }
 }
