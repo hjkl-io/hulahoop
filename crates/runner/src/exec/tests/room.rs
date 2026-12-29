@@ -202,7 +202,12 @@ done
         "the heartbeat's `waiting` is remembered"
     );
     assert!(live[0].watch.meter.is_light());
-    assert!(!posted_to(&seen, "/mcp").is_empty(), "the agent asked");
+    // The agent is its own process: its first request can land after the
+    // heartbeat has already answered `waiting`.
+    assert!(
+        within(15, || !posted_to(&seen, "/mcp").is_empty()).await,
+        "the agent asked"
+    );
 
     open.store(true, Ordering::SeqCst);
     assert!(
