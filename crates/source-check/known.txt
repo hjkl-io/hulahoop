@@ -1,7 +1,6 @@
 # Files that break a rule today. A listed file may shrink and may not grow.
 # This list only gets shorter: a file that now passes must be removed.
 long 538 crates/cli/src/main.rs
-long 594 crates/runner/src/exec/github.rs
 long 543 crates/runner/src/exec/home.rs
 long 538 crates/runner/src/sandbox.rs
 long 585 crates/server/src/auth.rs

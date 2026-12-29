@@ -3,6 +3,7 @@
 //! git config sends `push_commit`'s github.com url there.
 
 use super::*;
+use std::fs;
 use std::process::Command;
 use uuid::Uuid;
 
