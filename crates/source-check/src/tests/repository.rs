@@ -1,5 +1,6 @@
 use super::{code, Tree};
 use crate::check;
+use crate::judge::LIMIT;
 use crate::known::render;
 use crate::measure::measure;
 use crate::walk::source_files;
@@ -103,4 +104,40 @@ fn no_file_of_crates_core_holds_an_inline_test_module_or_a_line_in_the_list() {
         .filter(|line| line.contains("crates/core/"))
         .collect();
     assert_eq!((inline, listed), (Vec::<String>::new(), Vec::<&str>::new()));
+}
+
+#[test]
+fn the_list_holds_no_long_line() {
+    let known = fs::read_to_string(repository().join("crates/source-check/known.txt")).unwrap();
+    let long: Vec<&str> = known
+        .lines()
+        .filter(|line| line.trim_start().starts_with("long "))
+        .collect();
+    assert_eq!(long, Vec::<&str>::new());
+}
+
+#[test]
+fn the_sandbox_door_and_its_four_children_each_stay_under_the_limit() {
+    let root = repository().join("crates/runner/src");
+    let files = [
+        "sandbox.rs",
+        "sandbox/profile.rs",
+        "sandbox/bwrap.rs",
+        "sandbox/seatbelt.rs",
+        "sandbox/confinement.rs",
+    ];
+    let over: Vec<(&str, usize)> = files
+        .iter()
+        .map(|file| {
+            let text = fs::read_to_string(root.join(file)).unwrap_or_default();
+            let lines = if text.starts_with("//!") {
+                measure(&text).code_lines
+            } else {
+                usize::MAX
+            };
+            (*file, lines)
+        })
+        .filter(|(_, lines)| *lines > LIMIT)
+        .collect();
+    assert_eq!(over, Vec::<(&str, usize)>::new());
 }
