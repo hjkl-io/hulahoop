@@ -1,3 +1,4 @@
+use super::passwords::{hash_password, verify_password, DUMMY_HASH};
 use super::*;
 
 #[test]
