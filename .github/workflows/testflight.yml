@@ -28,8 +28,8 @@ concurrency:
 jobs:
   testflight:
     # Apple accepts only uploads built with Xcode 26 or later; macos-latest
-    # moves between images, so the image is pinned.
-    runs-on: macos-26
+    # moves between images, so the image is pinned, to the one with Xcode 27.
+    runs-on: xcode-27
     timeout-minutes: 60
     steps:
       - name: the three secrets are set

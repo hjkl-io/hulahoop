@@ -102,13 +102,13 @@ fn the_key_file_is_removed_even_when_a_step_failed() {
     assert!(forget.contains("if: always()"), "it runs always:\n{forget}");
 }
 
-/// The pinned Xcode 26 runner, the version from the script, the run number as
+/// The pinned Xcode 27 runner, the version from the script, the run number as
 /// `bundle.iOS.bundleVersion`, the App Store export and the checked upload.
 #[test]
 fn the_build_carries_the_run_number_and_the_scripted_version() {
     let workflow = repo_file(WORKFLOW);
     for needle in [
-        "runs-on: macos-26",
+        "runs-on: xcode-27",
         "scripts/ios-version.sh",
         "github.run_number",
         "bundleVersion",
