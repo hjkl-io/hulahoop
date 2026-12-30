@@ -14,6 +14,7 @@ import {
   type Tap,
   type TapTarget,
 } from "./push";
+import { onPushChange, pushWanted, setPushState, type PushState } from "./pushState";
 import { isMobileShell } from "./shell";
 import { onSoundsChange, soundsOn } from "./sounds";
 
@@ -86,13 +87,16 @@ function useTapListener(): { pending: Tap | null; clear: () => void } {
 
 /**
  * Sends the device to the server whenever the workspace, the token or the
- * Sounds switch changes, and only a body the server has not accepted already.
- * The plugin and the shell are asked again on every run, so a new token is
- * picked up; a result that arrives after the inputs changed is dropped.
+ * Sounds switch changes, or the person asks in Settings, and only a body the
+ * server has not accepted already. The plugin and the shell are asked again
+ * on every run, so a new token is picked up; a result that arrives after the
+ * inputs changed is dropped. How it ended is kept for Settings.
  */
 function useRegistration(workspaceId: string | null, running: boolean): void {
   const sound = useSyncExternalStore(onSoundsChange, soundsOn);
+  const wanted = useSyncExternalStore(onPushChange, pushWanted);
   const accepted = useRef<string | null>(null);
+  const answered = useRef(0);
 
   useEffect(() => {
     if (!isMobileShell()) return;
@@ -102,21 +106,47 @@ function useRegistration(workspaceId: string | null, running: boolean): void {
       return;
     }
     let stale = false;
-    void (async () => {
-      const push = await loadPushPlugin();
-      if (!push || stale) return;
-      const asked = localStorage.getItem(PUSH_ASKED_KEY) !== null;
-      const step = pushStep({ granted: await permissionGranted(push), asked, running });
-      if (step === "nothing" || stale) return;
-      const [token, environment] = await Promise.all([deviceToken(push, step), pushEnvironment()]);
-      if (!token || stale) return;
-      const body = registrationBody({ workspace: workspaceId, token, environment, sound });
-      const key = JSON.stringify(body);
-      if (key === accepted.current) return;
-      if ((await registerDevice(body)) && !stale) accepted.current = key;
-    })();
+    // Only the run a press in Settings started asks without a running task; later runs follow the usual rule.
+    const asking = wanted !== answered.current;
+    answered.current = wanted;
+    void register({ workspaceId, running, sound, asking, accepted: accepted.current }, () => stale).then((end) => {
+      if (stale || !end) return;
+      if (end.accepted) accepted.current = end.accepted;
+      setPushState(end.state);
+    });
     return () => {
       stale = true;
     };
-  }, [workspaceId, running, sound]);
+  }, [workspaceId, running, sound, wanted]);
+}
+
+interface Attempt {
+  workspaceId: string;
+  running: boolean;
+  sound: boolean;
+  /** The person asked in Settings, so permission is asked for with no task running. */
+  asking: boolean;
+  /** The body the server accepted last, not sent again. */
+  accepted: string | null;
+}
+
+/** One registration, start to end: how it stands afterwards, and the body the server accepted. Null once `stale`. */
+async function register(attempt: Attempt, stale: () => boolean): Promise<{ state: PushState; accepted?: string } | null> {
+  const push = await loadPushPlugin();
+  if (stale()) return null;
+  if (!push) return { state: { kind: "failed", reason: "the notifications plugin did not load" } };
+  const asked = localStorage.getItem(PUSH_ASKED_KEY) !== null;
+  const granted = await permissionGranted(push);
+  const step = pushStep({ granted, asked: asked && !attempt.asking, running: attempt.running || attempt.asking });
+  if (stale()) return null;
+  if (step === "nothing") return { state: { kind: asked ? "refused" : "not_asked" } };
+  const [result, environment] = await Promise.all([deviceToken(push, step), pushEnvironment()]);
+  if (stale()) return null;
+  if ("refused" in result) return { state: { kind: "refused" } };
+  if ("reason" in result) return { state: { kind: "failed", reason: result.reason } };
+  const body = registrationBody({ workspace: attempt.workspaceId, token: result.token, environment, sound: attempt.sound });
+  const key = JSON.stringify(body);
+  if (key === attempt.accepted) return { state: { kind: "on" } };
+  const refusal = await registerDevice(body);
+  return refusal ? { state: { kind: "failed", reason: refusal } } : { state: { kind: "on" }, accepted: key };
 }

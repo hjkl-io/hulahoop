@@ -8,6 +8,7 @@
 import type * as Notifications from "@choochmeque/tauri-plugin-notifications-api";
 import { connect, invoke, type IssueSummary } from "./api";
 import { loadIssueStatus } from "./issueStatus";
+import { reasonOf } from "./pushState";
 
 /** The plugin's calls the app uses. */
 export type PushPlugin = Pick<typeof Notifications, "isPermissionGranted" | "registerForPushNotifications" | "onNotificationClicked">;
@@ -102,23 +103,39 @@ export function loadPushPlugin(): Promise<PushPlugin | null> {
   return plugin;
 }
 
+/** How long a device that already has permission may take to hand over its token. */
+export const TOKEN_WAIT_MS = 20_000;
+
+/** `work`, or a failure when it has not ended in `ms`: a plugin call that never answers would leave Settings waiting for good. */
+function within<T>(ms: number, work: Promise<T>): Promise<T> {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error(`no device token after ${ms / 1000} seconds`)), ms);
+    work.then(resolve, reject).finally(() => clearTimeout(timer));
+  });
+}
+
+/** A device token, or why there is none: the person refused, or the plugin failed with `reason`. */
+export type TokenResult = { token: string } | { refused: true } | { reason: string };
+
 /**
- * The device token for `step`, or null when there is none to send. Asking is
- * kept as done even when the call fails. The plugin answers with a token even
- * after a refusal, so the permission is read again afterwards.
+ * The device token for `step`, or why there is none. Asking is kept as done
+ * even when the call fails. The plugin answers with a token even after a
+ * refusal, so the permission is read again afterwards.
  */
-export async function deviceToken(push: PushPlugin, step: "register" | "ask"): Promise<string | null> {
+export async function deviceToken(push: PushPlugin, step: "register" | "ask"): Promise<TokenResult> {
   try {
-    if (step === "register") return await push.registerForPushNotifications();
+    if (step === "register") return { token: await within(TOKEN_WAIT_MS, push.registerForPushNotifications()) };
     let token: string;
     try {
       token = await push.registerForPushNotifications();
     } finally {
       localStorage.setItem(PUSH_ASKED_KEY, "yes");
     }
-    return (await push.isPermissionGranted()) ? token : null;
-  } catch {
-    return null;
+    return (await push.isPermissionGranted()) ? { token } : { refused: true };
+  } catch (error) {
+    // A refusal can also surface as the plugin's failure; only a granted permission makes it a fault.
+    if (step === "ask" && !(await permissionGranted(push))) return { refused: true };
+    return { reason: reasonOf(error) };
   }
 }
 
@@ -141,8 +158,8 @@ export async function pushEnvironment(): Promise<PushEnvironment | null> {
   }
 }
 
-/** Tells the server about the device; true only when it accepted. A 404 from an older server is false too. */
-export async function registerDevice(body: RegistrationBody): Promise<boolean> {
+/** Tells the server about the device; null when it accepted, else why not. An older server answers 404. */
+export async function registerDevice(body: RegistrationBody): Promise<string | null> {
   try {
     const { url, token } = await connect();
     const response = await fetch(`${url}/auth/device`, {
@@ -150,8 +167,8 @@ export async function registerDevice(body: RegistrationBody): Promise<boolean> {
       headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
       body: JSON.stringify(body),
     });
-    return response.ok;
-  } catch {
-    return false;
+    return response.ok ? null : `the server answered ${response.status}`;
+  } catch (error) {
+    return `the server could not be reached (${reasonOf(error)})`;
   }
 }

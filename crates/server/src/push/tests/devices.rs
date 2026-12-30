@@ -2,6 +2,7 @@
 //! the session's end forgets it.
 
 use super::*;
+use reqwest::Method;
 
 #[tokio::test]
 async fn a_registered_device_is_in_the_message_until_its_session_ends() {
@@ -97,4 +98,35 @@ async fn a_bearer_that_is_not_a_members_session_is_403() {
         403
     );
     assert!(world.device_tokens().await.is_empty());
+}
+
+/// The app's page runs at the Tauri origin, so its browser engine asks first
+/// whether a PUT with a bearer token may go to another origin.
+#[tokio::test]
+async fn the_app_s_origin_may_send_the_put() {
+    let world = world().await;
+    let answer = world
+        .http
+        .request(Method::OPTIONS, format!("{}/auth/device", world.base))
+        .header("origin", "tauri://localhost")
+        .header("access-control-request-method", "PUT")
+        .header(
+            "access-control-request-headers",
+            "authorization,content-type",
+        )
+        .send()
+        .await
+        .unwrap();
+    let allowed = answer.headers()["access-control-allow-methods"]
+        .to_str()
+        .unwrap()
+        .to_string();
+    assert!(
+        allowed.split(',').any(|method| method.trim() == "PUT"),
+        "{allowed}"
+    );
+    assert_eq!(
+        answer.headers()["access-control-allow-origin"],
+        "tauri://localhost"
+    );
 }

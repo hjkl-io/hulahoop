@@ -395,7 +395,8 @@ pub fn router(api_state: Arc<api::ApiState>) -> axum::Router {
         .layer(
             CorsLayer::new()
                 .allow_origin(DESKTOP_ORIGINS.map(HeaderValue::from_static))
-                .allow_methods([Method::GET, Method::POST])
+                // PUT is the app registering its device for push (`/auth/device`).
+                .allow_methods([Method::GET, Method::POST, Method::PUT])
                 .allow_headers([CONTENT_TYPE, AUTHORIZATION]),
         )
         .layer(TraceLayer::new_for_http())
