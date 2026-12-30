@@ -136,6 +136,35 @@ async fn a_light_run_starts_beside_a_granted_one_and_is_not_heavy() {
 /// The agent asks for build room and is told to wait; its run is
 /// remembered as waiting; a later claim grants it, and the same agent goes
 /// on and ends well, its granted need reserved from then on.
+/// A fake agent that asks for build room until it is granted, then holds
+/// the room until `built` appears, so a claim sent after the grant finds the
+/// run still live.
+fn asking_agent(root: &Path, base: &str, built: &Path) -> PathBuf {
+    let script = root.join("fake-agent.sh");
+    executable(
+        &script,
+        &format!(
+            r#"#!/bin/sh
+i=0
+while :; do
+  answer=$('{curl}' -s -X POST -H 'Content-Type: application/json' -d '{{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{{"name":"ask_for_build_room","arguments":{{}}}}}}' '{base}/mcp')
+  case "$answer" in *granted*) echo 'granted, building'; break;; esac
+  i=$((i+1)); [ $i -gt 400 ] && exit 7
+  sleep 0.2
+done
+i=0
+until [ -e '{built}' ]; do
+  i=$((i+1)); [ $i -gt 400 ] && exit 8
+  sleep 0.2
+done
+"#,
+            curl = curl().display(),
+            built = built.display(),
+        ),
+    );
+    script
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn an_agent_that_asked_waits_and_goes_on_once_granted() {
     let mut test_env = TestEnv::new().await;
@@ -176,22 +205,8 @@ async fn an_agent_that_asked_waits_and_goes_on_once_granted() {
         }
     })
     .await;
-    let script = root.join("fake-agent.sh");
-    executable(
-        &script,
-        &format!(
-            r#"#!/bin/sh
-i=0
-while :; do
-  answer=$('{curl}' -s -X POST -H 'Content-Type: application/json' -d '{{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{{"name":"ask_for_build_room","arguments":{{}}}}}}' '{base}/mcp')
-  case "$answer" in *granted*) echo 'granted, building'; exit 0;; esac
-  i=$((i+1)); [ $i -gt 400 ] && exit 7
-  sleep 0.2
-done
-"#,
-            curl = curl().display(),
-        ),
-    );
+    let built = root.join("built");
+    let script = asking_agent(&root, &base, &built);
     test_env.set("HULAHOOP_FAKE_SCRIPT", &script);
     let executor = executor(&base, &root);
 
@@ -217,6 +232,7 @@ done
     assert!(!live[0].watch.meter.is_light());
     assert_eq!(live[0].watch.meter.need().memory_bytes, 8_000_000);
     assert!(!executor.tick("runner", &mut live, 4).await.unwrap());
+    fs::write(&built, "").unwrap();
 
     until_finished(&live, 30).await;
     assert!(live.iter().all(LiveRun::is_finished));
