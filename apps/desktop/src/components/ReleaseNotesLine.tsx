@@ -6,6 +6,8 @@ interface Props {
   writing: NotesWriting;
   /** The person has written in the notes, so nothing replaces them unasked. */
   touched: boolean;
+  /** Open the waiting notes box for the person to write in; absent when it is open. */
+  onOwn?: () => void;
   /** Write the untouched notes again. */
   onAgain: () => void;
   /** Drop the person's notes and write them again. */
@@ -15,9 +17,18 @@ interface Props {
 const tasks = (count: number) => `${count} ${count === 1 ? "task" : "tasks"}`;
 
 /** The line under the release notes saying where the written notes stand. */
-export default function ReleaseNotesLine({ writing, touched, onAgain, onReplace }: Props) {
+export default function ReleaseNotesLine({ writing, touched, onOwn, onAgain, onReplace }: Props) {
   const [confirming, setConfirming] = useState(false);
   if (writing.state === "none") return null;
+  if (writing.state === "writing" && onOwn) {
+    return (
+      <p className="rel-notes-line">
+        <button type="button" className="link" onClick={onOwn}>
+          Write them myself
+        </button>
+      </p>
+    );
+  }
   if (writing.state === "writing") {
     return <p className="rel-notes-line">{touched ? "Notes were being written. Yours are kept." : "Writing the notes…"}</p>;
   }

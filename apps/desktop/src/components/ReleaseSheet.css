@@ -7,3 +7,5 @@
 .rel-sheet-fixed { font-size: var(--fs-xs); }
 .rel-sheet-check { display: flex; align-items: center; gap: var(--s2); font-size: var(--fs-sm); }
 .rel-sheet-check input { accent-color: var(--accent); }
+/* The notes box while its text is written: the editor's surface and height, holding one muted line. */
+.rel-sheet-wait { min-height: calc(3 * var(--h-row) + var(--s3)); margin: 0; padding: var(--s3); font-size: var(--fs-sm); color: var(--muted); }

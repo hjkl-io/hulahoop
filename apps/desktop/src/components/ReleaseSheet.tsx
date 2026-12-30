@@ -1,4 +1,4 @@
-import { useId, useRef } from "react";
+import { useId, useRef, useState } from "react";
 import type { Repo } from "../api";
 import Icon from "../Icon";
 import type { FormState } from "../releaseForm";
@@ -32,8 +32,9 @@ function title(state: FormState, saved: Release | null): string {
 
 /**
  * The New release sheet: a draft's version, tasks and notes on one repository.
- * The notes are the server's until the person writes in them; a published
- * release opens read-only.
+ * The notes are the server's until the person writes in them, and while they
+ * are being written the box waits unless the person chooses to write their
+ * own; a published release opens read-only.
  */
 export default function ReleaseSheet({ milestoneId, repos, releaseId, onClose, onPublished }: Props) {
   const ids = { version: useId(), name: useId(), target: useId(), title: useId() };
@@ -50,6 +51,9 @@ export default function ReleaseSheet({ milestoneId, repos, releaseId, onClose, o
     onPublished,
   });
   const published = saved?.state === "published";
+  // The person chose to write while the writer works: the box stays theirs.
+  const [own, setOwn] = useState(false);
+  const waiting = !published && !own && state.notes === null && state.writing.state === "writing";
   // While the question is up the fields stay as saved: an edit would not be in what is published.
   const locked = published || state.busy || state.confirming;
 
@@ -134,17 +138,35 @@ export default function ReleaseSheet({ milestoneId, repos, releaseId, onClose, o
             onBlur={() => (notesFocused.current = false)}
           >
             <span className="field-label">Release notes</span>
-            <RichText
-              value={state.notes ?? state.prefill}
-              editable={!locked}
-              onChange={(markdown) => {
-                if (notesFocused.current) actions.edit({ type: "notes", markdown });
-              }}
-            />
+            {waiting ? (
+              <p className="richtext rel-sheet-wait" role="status">
+                Preparing release notes…
+              </p>
+            ) : (
+              <RichText
+                value={state.notes ?? state.prefill}
+                editable={!locked}
+                onChange={(markdown) => {
+                  if (notesFocused.current) actions.edit({ type: "notes", markdown });
+                }}
+              />
+            )}
           </div>
           {/* Outside the notes field: a press here must not count as focus in the notes box. */}
           {published ? null : (
-            <ReleaseNotesLine writing={state.writing} touched={state.notes !== null} onAgain={actions.writeAgain} onReplace={actions.replaceNotes} />
+            <ReleaseNotesLine
+              writing={state.writing}
+              touched={state.notes !== null}
+              onOwn={waiting ? () => setOwn(true) : undefined}
+              onAgain={() => {
+                setOwn(false);
+                actions.writeAgain();
+              }}
+              onReplace={() => {
+                setOwn(false);
+                actions.replaceNotes();
+              }}
+            />
           )}
           <div className="rel-sheet-place">
             {repos.length > 1 ? (

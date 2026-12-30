@@ -15,10 +15,10 @@ const writing = (state: NotesWriting["state"], over: Partial<NotesWriting> = {})
   ...over,
 });
 
-function setup(state: NotesWriting, touched: boolean) {
+function setup(state: NotesWriting, touched: boolean, onOwn?: () => void) {
   const onAgain = vi.fn();
   const onReplace = vi.fn();
-  const { container } = render(<ReleaseNotesLine writing={state} touched={touched} onAgain={onAgain} onReplace={onReplace} />);
+  const { container } = render(<ReleaseNotesLine writing={state} touched={touched} onOwn={onOwn} onAgain={onAgain} onReplace={onReplace} />);
   return { container, onAgain, onReplace };
 }
 
@@ -34,6 +34,14 @@ describe("ReleaseNotesLine", () => {
     setup(writing("writing"), false);
     expect(screen.getByText("Writing the notes…")).toBeTruthy();
     expect(screen.queryByRole("button")).toBeNull();
+  });
+
+  it("offers the waiting box to the person, in place of the writing line", async () => {
+    const onOwn = vi.fn();
+    setup(writing("writing"), false, onOwn);
+    expect(screen.queryByText("Writing the notes…")).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Write them myself" }));
+    expect(onOwn).toHaveBeenCalledTimes(1);
   });
 
   it("keeps the person's notes while writing", () => {
