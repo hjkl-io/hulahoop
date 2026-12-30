@@ -37,5 +37,7 @@ jobs:
             echo "the release was refused by its start job; not re-queued"
             exit 0
           fi
-          gh run rerun "$RUN_ID" --failed || gh run rerun "$RUN_ID"
+          # No checkout here, so gh is told the repository.
+          gh run rerun "$RUN_ID" --repo "$GITHUB_REPOSITORY" --failed \
+            || gh run rerun "$RUN_ID" --repo "$GITHUB_REPOSITORY"
           echo "re-queued $RUN_ID (attempt $ATTEMPT)"
