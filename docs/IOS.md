@@ -34,8 +34,8 @@ CI does the same in `.github/workflows/ios.yml`, started by hand
 
 ## TestFlight
 
-`.github/workflows/testflight.yml` builds the app for devices on a GitHub
-macOS runner (`macos-26`, for Xcode 26, the oldest Apple accepts), lets Apple
+`.github/workflows/testflight.yml` builds the app for devices on a GetMac
+runner (`getmac-tahoe-rc`, with Xcode 27.2 named in `DEVELOPER_DIR`), lets Apple
 sign it and uploads it to TestFlight. It starts by hand
 (`gh workflow run testflight.yml --repo hjkl-io/hulahoop`) and on every
 pushed `v*` tag, pre-releases included. It never runs on pull requests, and

@@ -27,11 +27,15 @@ concurrency:
 
 jobs:
   testflight:
-    # Apple accepts only uploads built with Xcode 26 or later; macos-latest
-    # moves between images, so the image is pinned.
-    runs-on: macos-26
+    # A GetMac runner: GitHub's macOS runners are often not to be had. The
+    # image holds several Xcodes and its default moves, so the Xcode is named.
+    runs-on: getmac-tahoe-rc
     timeout-minutes: 60
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
     steps:
+      - name: the Xcode that builds
+        run: xcodebuild -version
       - name: the three secrets are set
         env:
           HAS_KEY_ID: ${{ secrets.TESTFLIGHT_API_KEY_ID != '' }}
