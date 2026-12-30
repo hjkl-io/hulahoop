@@ -251,11 +251,12 @@ async fn accepting_files_a_backlog_task_that_links_back_to_its_source() {
     assert!(f.listed().await.is_empty(), "no longer listed");
     let d = f
         .ok(format!(
-            r#"{{ issue(id: "{task}") {{ status priority projectId proposedFrom {{ proposedBy reason fromTask {{ id key title }} }} }} }}"#
+            r#"{{ issue(id: "{task}") {{ status priority ready projectId proposedFrom {{ proposedBy reason fromTask {{ id key title }} }} }} }}"#
         ))
         .await;
     let issue = &d["issue"];
     assert_eq!(issue["status"], "backlog", "{issue}");
+    assert_eq!(issue["ready"], false, "Unplanned, like any other: {issue}");
     assert_eq!(issue["priority"], "medium", "{issue}");
     assert_eq!(issue["projectId"], f.project.to_string(), "{issue}");
     assert_eq!(
