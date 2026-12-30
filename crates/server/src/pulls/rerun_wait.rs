@@ -10,7 +10,8 @@
 
 use super::{CiState, LinkedRepo};
 use crate::engine::Engine;
-use crate::github::{Github, GithubError, WorkflowRun};
+use crate::github::{Github, WorkflowRun};
+use crate::hub::HubError;
 use crate::services::pull_requests::RememberedRerun;
 use crate::services::PullRequestService;
 use anyhow::Result;
@@ -132,7 +133,7 @@ impl Engine {
 async fn read_run(github: &Github, repo: &LinkedRepo, run_id: i64) -> Result<Option<WorkflowRun>> {
     match github.workflow_run(&repo.owner, &repo.name, run_id).await {
         Ok(run) => Ok(Some(run)),
-        Err(error) if GithubError::rate_limit(&error).is_some() => Err(error),
+        Err(error) if HubError::rate_limit(&error).is_some() => Err(error),
         Err(error) => {
             tracing::warn!(repo = %repo.full_name(), run_id, "could not read a re-run workflow run: {error:#}");
             Ok(None)

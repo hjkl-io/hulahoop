@@ -1,24 +1,23 @@
 //! The branch a merged pull request leaves behind, and deleting it.
 
 use anyhow::{anyhow, bail, Result};
-use serde_json::Value;
 use uuid::Uuid;
 
 use super::gate::same_repository;
-use super::reading::is_merged;
 use super::{LinkedRepo, PullRequestDetail, NO_TOKEN_REASON};
 use crate::engine::Engine;
+use crate::hub::HubPull;
 
 impl Engine {
     /// Whether a merged pull request left its branch behind for the person to
     /// delete. Only a branch of this repository qualifies (a fork's is not
     /// theirs to remove), and only with their token, which does the deleting.
     /// A failed check hides the link rather than failing the whole page.
-    pub(super) async fn branch_left(&self, repo: &LinkedRepo, pull: &Value) -> bool {
-        if !is_merged(pull) || !same_repository(repo, pull) {
+    pub(super) async fn branch_left(&self, repo: &LinkedRepo, pull: &HubPull) -> bool {
+        if !pull.merged || !same_repository(repo, pull) {
             return false;
         }
-        let Some(branch) = pull["head"]["ref"].as_str().filter(|b| !b.is_empty()) else {
+        let Some(branch) = Some(pull.head_ref.as_str()).filter(|b| !b.is_empty()) else {
             return false;
         };
         let Ok(Some((github, _))) = self.personal_github().await else {
@@ -53,13 +52,13 @@ impl Engine {
             .read_detail(&github, &repo, number, Some(&login))
             .await?;
         let pull = &read.fresh.pull;
-        if !is_merged(pull) {
+        if !pull.merged {
             bail!("#{number} is not merged; its branch stays until it is");
         }
         if !same_repository(&repo, pull) {
             bail!("#{number} comes from another repository, so its branch is not yours to delete");
         }
-        let branch = pull["head"]["ref"].as_str().unwrap_or_default();
+        let branch = pull.head_ref.as_str();
         if branch.is_empty() {
             bail!("GitHub names no branch for #{number}");
         }

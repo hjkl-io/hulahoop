@@ -1,6 +1,7 @@
 //! Whether a GitHub repository has any commits at all.
 
-use super::{Github, GithubError};
+use super::Github;
+use crate::hub::HubError;
 use anyhow::Result;
 
 impl Github {
@@ -11,7 +12,7 @@ impl Github {
         let path = format!("/repos/{owner}/{repo}/commits");
         match self.get(&path, &query).await {
             Ok(_) => Ok(true),
-            Err(error) if GithubError::of(&error).and_then(|e| e.status) == Some(409) => Ok(false),
+            Err(error) if HubError::of(&error).and_then(|e| e.status) == Some(409) => Ok(false),
             Err(error) => Err(error),
         }
     }

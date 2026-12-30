@@ -3,6 +3,7 @@
 //! Approve and Merge meanwhile.
 
 use super::*;
+use crate::github::read::pull_of;
 use crate::pulls::conflict_check::{ask_due, checking_reason, shown};
 use chrono::Duration as Span;
 
@@ -405,7 +406,7 @@ async fn an_old_answer_carried_over_does_not_end_the_check() {
             .engine
             .store_pull(
                 &repo,
-                &read_before,
+                &pull_of(&read_before),
                 ReviewState::Approved,
                 AskedNow {
                     mergeable,

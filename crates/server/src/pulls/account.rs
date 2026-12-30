@@ -5,7 +5,8 @@ use super::{token_hint, GithubAccount, LinkedRepo, PROVIDER, TOKEN_PROBES_AT_ONC
 use crate::connectors::KIND_GITHUB_APP;
 use crate::engine::Engine;
 use crate::github;
-use crate::github::{Github, GithubError, TokenScope};
+use crate::github::{Github, TokenScope};
+use crate::hub::HubError;
 use crate::services::personal_tokens::{NewPersonalToken, PersonalToken};
 use crate::services::{PersonalTokenService, PullRequestService};
 use anyhow::{anyhow, bail, Result};
@@ -192,7 +193,7 @@ impl Engine {
         if let Some((github, _)) = self.personal_github().await? {
             match read(github).await {
                 Ok(value) => return Ok(value),
-                Err(error) if GithubError::is_denied(&error) => {
+                Err(error) if HubError::is_denied(&error) => {
                     tracing::debug!(repo = %full, "the token cannot read this repository: {error:#}");
                     match self.app_github(&repo.owner, &repo.name).await {
                         Ok(Some(app)) => return read(app).await,

@@ -1,6 +1,7 @@
 //! What GitHub's JSON means: the review state, who to ask again, the CI state, and the time and text helpers.
 
 use super::{CiState, ReviewState};
+use crate::hub::{HubPull, HubReview};
 use chrono::{DateTime, Utc};
 use hulahoop_core::checks::is_failing_conclusion;
 use serde_json::Value;
@@ -12,7 +13,7 @@ use std::collections::HashMap;
 ///
 /// A request for changes made on an older commit than the head is answered:
 /// the author pushed since, so the pull request waits on its reviewer again.
-pub fn review_state(pull: &Value, reviews: &[Value]) -> ReviewState {
+pub fn review_state(pull: &HubPull, reviews: &[HubReview]) -> ReviewState {
     review(pull, reviews).state
 }
 
@@ -37,32 +38,32 @@ impl From<ReviewState> for Review {
 /// [`review_state`] together with the number of requests for changes. A
 /// dismissed request is withdrawn, and GitHub reports it as `DISMISSED`, so
 /// it is not counted.
-pub fn review(pull: &Value, reviews: &[Value]) -> Review {
+pub fn review(pull: &HubPull, reviews: &[HubReview]) -> Review {
     let changes_requested = reviews
         .iter()
-        .filter(|review| review["state"].as_str() == Some("CHANGES_REQUESTED"))
+        .filter(|review| review.state == "CHANGES_REQUESTED")
         .count() as i64;
-    let state = if is_merged(pull) {
+    let state = if pull.merged {
         ReviewState::Merged
-    } else if pull["state"].as_str() == Some("closed") {
+    } else if pull.state == "closed" {
         ReviewState::Closed
-    } else if pull["draft"].as_bool() == Some(true) {
+    } else if pull.draft {
         ReviewState::Draft
     } else {
         let latest = latest_reviews(reviews);
-        let head = pull["head"]["sha"].as_str().filter(|sha| !sha.is_empty());
-        let answered = |review: &Value| {
-            head.zip(review["commit_id"].as_str())
+        let head = Some(pull.head_sha.as_str()).filter(|sha| !sha.is_empty());
+        let answered = |review: &HubReview| {
+            head.zip(review.commit.as_deref())
                 .is_some_and(|(head, commit)| head != commit)
         };
         let asked = latest
             .values()
-            .filter(|review| review["state"] == "CHANGES_REQUESTED");
+            .filter(|review| review.state == "CHANGES_REQUESTED");
         if asked.clone().any(|review| !answered(review)) {
             ReviewState::ChangesRequested
         } else if asked.count() > 0 {
             ReviewState::ReviewRequested
-        } else if latest.values().any(|review| review["state"] == "APPROVED") {
+        } else if latest.values().any(|review| review.state == "APPROVED") {
             ReviewState::Approved
         } else {
             ReviewState::ReviewRequested
@@ -77,20 +78,21 @@ pub fn review(pull: &Value, reviews: &[Value]) -> Review {
 /// The people whose latest review asked for changes on an older commit than
 /// the head: the pull request has moved on and waits on them. The author and
 /// bots are left out, since GitHub refuses to ask either.
-pub(super) fn reviewers_to_ask_again(pull: &Value, reviews: &[Value]) -> Vec<String> {
-    let head = pull["head"]["sha"].as_str().unwrap_or_default();
-    let author = pull["user"]["login"].as_str().unwrap_or_default();
+pub(super) fn reviewers_to_ask_again(pull: &HubPull, reviews: &[HubReview]) -> Vec<String> {
+    let head = pull.head_sha.as_str();
+    let author = pull.author.login.as_str();
     let mut logins: Vec<String> = latest_reviews(reviews)
         .into_iter()
         .filter(|(login, review)| {
-            review["state"] == "CHANGES_REQUESTED"
+            review.state == "CHANGES_REQUESTED"
                 && !head.is_empty()
-                && review["commit_id"]
-                    .as_str()
+                && review
+                    .commit
+                    .as_deref()
                     .is_some_and(|commit| commit != head)
                 && !login.is_empty()
                 && !login.eq_ignore_ascii_case(author)
-                && review["user"]["type"].as_str() != Some("Bot")
+                && !review.bot
         })
         .map(|(login, _)| login)
         .collect();
@@ -100,15 +102,13 @@ pub(super) fn reviewers_to_ask_again(pull: &Value, reviews: &[Value]) -> Vec<Str
 
 /// Each reviewer's latest review that said something; a plain comment or a
 /// pending draft changes nothing.
-fn latest_reviews(reviews: &[Value]) -> HashMap<String, &Value> {
+fn latest_reviews(reviews: &[HubReview]) -> HashMap<String, &HubReview> {
     let mut latest = HashMap::new();
     for review in reviews {
-        let state = review["state"].as_str().unwrap_or_default();
-        if matches!(state, "COMMENTED" | "PENDING" | "") {
+        if matches!(review.state.as_str(), "COMMENTED" | "PENDING" | "") {
             continue;
         }
-        let login = review["user"]["login"].as_str().unwrap_or_default();
-        latest.insert(login.to_string(), review);
+        latest.insert(review.author.clone(), review);
     }
     latest
 }
@@ -160,22 +160,14 @@ pub fn token_hint(token: &str) -> String {
     format!("{prefix}…{tail}")
 }
 
-pub(super) fn is_merged(pull: &Value) -> bool {
-    pull["merged"].as_bool() == Some(true) || !pull["merged_at"].is_null()
-}
-
 /// A GitHub timestamp in the form the rest of the database uses.
-pub(super) fn timestamp(value: &Value) -> Option<String> {
-    value
-        .as_str()
-        .and_then(|text| DateTime::parse_from_rfc3339(text).ok())
+pub(super) fn timestamp(text: Option<&str>) -> Option<String> {
+    text.and_then(|text| DateTime::parse_from_rfc3339(text).ok())
         .map(|at| at.with_timezone(&Utc).to_rfc3339())
 }
 
-pub(super) fn parse_time(value: &Value) -> Option<DateTime<Utc>> {
-    value
-        .as_str()
-        .and_then(|text| DateTime::parse_from_rfc3339(text).ok())
+pub(super) fn parse_time(text: Option<&str>) -> Option<DateTime<Utc>> {
+    text.and_then(|text| DateTime::parse_from_rfc3339(text).ok())
         .map(|at| at.with_timezone(&Utc))
 }
 

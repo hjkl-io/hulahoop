@@ -19,6 +19,7 @@ mod failures;
 mod finish;
 pub mod github;
 pub mod gql;
+pub mod hub;
 pub mod lumi;
 pub mod mcp;
 pub mod mentions;

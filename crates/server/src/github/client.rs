@@ -1,11 +1,9 @@
-//! [`Github`], the REST client bound to one token, and [`GithubError`], why a
-//! call failed and when a rate limit lifts.
+//! [`Github`], the REST client bound to one token, and how a refusal becomes
+//! a [`HubError`] that says when a rate limit lifts.
 
+use crate::hub::HubError;
 use anyhow::{anyhow, Result};
 use reqwest::header::HeaderMap;
-use std::error;
-use std::fmt;
-use std::fmt::{Display, Formatter};
 
 /// A REST client bound to one token and one API base. Every call answers with
 /// GitHub's JSON, or with an error that carries GitHub's own reason, because the
@@ -26,53 +24,6 @@ fn endpoint(base: &str, path: &str) -> String {
         path.to_string()
     } else {
         format!("{base}{path}")
-    }
-}
-
-/// Why a call to GitHub failed, kept typed so callers can tell a pull request
-/// that is gone (404/410) from one GitHub would not show right now, and a rate
-/// limit from everything else. `Display` is the message a person reads.
-#[derive(Debug, Clone)]
-pub struct GithubError {
-    /// The HTTP status, or `None` when GitHub could not be reached at all.
-    pub status: Option<u16>,
-    pub message: String,
-    /// When GitHub said to stop asking: the moment the limit lifts.
-    pub rate_limited_until: Option<chrono::DateTime<chrono::Utc>>,
-}
-
-impl Display for GithubError {
-    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
-        f.write_str(&self.message)
-    }
-}
-
-impl error::Error for GithubError {}
-
-impl GithubError {
-    /// The typed error behind an `anyhow` chain, if GitHub produced it.
-    pub fn of(error: &anyhow::Error) -> Option<&GithubError> {
-        error
-            .chain()
-            .find_map(|cause| cause.downcast_ref::<GithubError>())
-    }
-
-    /// GitHub says the thing is not there (any more), as opposed to an outage,
-    /// a timeout or a rate limit.
-    pub fn is_gone(error: &anyhow::Error) -> bool {
-        matches!(Self::of(error).and_then(|e| e.status), Some(404 | 410))
-    }
-
-    /// GitHub would not show this to the caller: the token cannot see it.
-    pub fn is_denied(error: &anyhow::Error) -> bool {
-        matches!(
-            Self::of(error).and_then(|e| e.status),
-            Some(401 | 403 | 404)
-        ) && Self::rate_limit(error).is_none()
-    }
-
-    pub fn rate_limit(error: &anyhow::Error) -> Option<chrono::DateTime<chrono::Utc>> {
-        Self::of(error).and_then(|e| e.rate_limited_until)
     }
 }
 
@@ -143,7 +94,7 @@ impl Github {
             request = request.json(body);
         }
         let response = request.send().await.map_err(|error| {
-            anyhow!(GithubError {
+            anyhow!(HubError {
                 status: None,
                 message: format!(
                     "GitHub could not be reached ({method} {path}): {}",
@@ -161,7 +112,7 @@ impl Github {
             serde_json::from_str(&text).unwrap_or(serde_json::Value::Null)
         };
         if !status.is_success() {
-            return Err(anyhow!(GithubError {
+            return Err(anyhow!(HubError {
                 status: Some(status.as_u16()),
                 message: format!(
                     "GitHub refused {method} {path} ({status}): {}",

@@ -3,7 +3,6 @@
 use anyhow::{anyhow, bail, Result};
 use chrono::Utc;
 use hulahoop_core::IssueStatus;
-use serde_json::Value;
 use uuid::Uuid;
 
 use super::upkeep::AskedNow;
@@ -12,6 +11,7 @@ use super::{
     NO_TOKEN_REASON,
 };
 use crate::engine::Engine;
+use crate::hub::HubPull;
 use crate::services::{IssueService, PullRequestService};
 
 impl Engine {
@@ -71,9 +71,9 @@ impl Engine {
         // person would press Merge again on a merged pull request: what goes
         // wrong is logged, and the next sync catches the cache up.
         let at = Utc::now().to_rfc3339();
-        let pull = merged_pull(&fresh.pull, merged["sha"].as_str(), &at);
+        let pull = merged_pull(&fresh.pull, merged.as_deref(), &at);
         if let Err(error) = self
-            .after_merge(&repo, number, method, &pull, merged["sha"].as_str(), &at)
+            .after_merge(&repo, number, method, &pull, merged.as_deref(), &at)
             .await
         {
             tracing::warn!(repo = %repo.full_name(), number, "merged on GitHub, but recording it failed: {error:#}");
@@ -109,7 +109,7 @@ impl Engine {
         repo: &LinkedRepo,
         number: i64,
         method: MergeMethod,
-        pull: &Value,
+        pull: &HubPull,
         sha: Option<&str>,
         at: &str,
     ) -> Result<()> {
@@ -161,14 +161,14 @@ impl Engine {
 /// `pull` as the merge GitHub just accepted leaves it. `updated_at` stays as
 /// read, so the sync that follows still sees GitHub's newer row and writes
 /// GitHub's own merge time over this one.
-fn merged_pull(pull: &Value, sha: Option<&str>, at: &str) -> Value {
+fn merged_pull(pull: &HubPull, sha: Option<&str>, at: &str) -> HubPull {
     let mut merged = pull.clone();
-    merged["state"] = Value::from("closed");
-    merged["merged"] = Value::from(true);
-    merged["merged_at"] = Value::from(at);
-    merged["closed_at"] = Value::from(at);
+    merged.state = "closed".to_string();
+    merged.merged = true;
+    merged.merged_at = Some(at.to_string());
+    merged.closed_at = Some(at.to_string());
     if let Some(sha) = sha {
-        merged["merge_commit_sha"] = Value::from(sha);
+        merged.merge_commit_sha = Some(sha.to_string());
     }
     merged
 }

@@ -4,9 +4,9 @@
 
 use super::ReleaseRead;
 use crate::engine::Engine;
-use crate::github::{http_client, installation_token_at, Github, GithubError, TokenScope};
+use crate::github::{http_client, installation_token_at, Github, TokenScope};
+use crate::hub::HubError;
 use crate::model::Repo;
-use crate::pulls::upkeep::github_said;
 use crate::pulls::LinkedRepo;
 use crate::services::release_drafts::{Published, Release, ReleaseDraftService};
 use crate::services::{MemberService, RunnerJobService};
@@ -232,7 +232,7 @@ impl Engine {
         let error = format!(
             "GitHub could not be asked before publishing {}: {}",
             release.version,
-            github_said(error)
+            HubError::said(error)
         );
         ReleaseDraftService::new(&self.db)
             .publish_failed(release.id, &error, false)
@@ -247,15 +247,12 @@ pub(super) fn answer_of(version: &str, result: Result<Value>) -> Answer {
         Ok(_) => return Answer::Unanswered,
         Err(error) => error,
     };
-    if !matches!(
-        GithubError::of(&error).and_then(|e| e.status),
-        Some(400..=499)
-    ) {
+    if !matches!(HubError::of(&error).and_then(|e| e.status), Some(400..=499)) {
         return Answer::Unanswered;
     }
     let mut reason = format!(
         "GitHub refused to publish {version}: {}",
-        github_said(&error)
+        HubError::said(&error)
     );
     if needs_hint(&error) {
         reason.push_str(PERMISSION_HINT);
@@ -271,7 +268,7 @@ fn page_of(page: &Value) -> Option<(i64, String)> {
 
 /// A refusal that may come from a missing permission; a rate limit is not one.
 fn needs_hint(error: &Error) -> bool {
-    let Some(github) = GithubError::of(error) else {
+    let Some(github) = HubError::of(error) else {
         return false;
     };
     let lacks = match github.status {
@@ -279,5 +276,5 @@ fn needs_hint(error: &Error) -> bool {
         Some(404) => github.message.contains("Resource not accessible"),
         _ => false,
     };
-    lacks && GithubError::rate_limit(error).is_none()
+    lacks && HubError::rate_limit(error).is_none()
 }

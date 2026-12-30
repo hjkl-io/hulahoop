@@ -5,9 +5,8 @@
 
 use super::LinkedRepo;
 use crate::engine::Engine;
-use crate::github::MergeState;
+use crate::hub::{HubPull, MergeState};
 use anyhow::{anyhow, Result};
-use serde_json::Value;
 use uuid::Uuid;
 
 impl Engine {
@@ -28,14 +27,15 @@ impl Engine {
     }
 }
 
-fn merge_state(pull: &Value) -> MergeState {
+fn merge_state(pull: &HubPull) -> MergeState {
     MergeState {
-        merged: pull["merged"].as_bool().unwrap_or(false),
-        merge_commit_sha: pull["merge_commit_sha"]
-            .as_str()
-            .filter(|sha| sha.len() >= 7)
-            .map(str::to_string),
-        merged_at: pull["merged_at"].as_str().map(str::to_string),
-        state: pull["state"].as_str().unwrap_or("unknown").to_string(),
+        merged: pull.merged,
+        merge_commit_sha: pull.merge_commit_sha.clone().filter(|sha| sha.len() >= 7),
+        merged_at: pull.merged_at.clone(),
+        state: if pull.state.is_empty() {
+            "unknown".to_string()
+        } else {
+            pull.state.clone()
+        },
     }
 }

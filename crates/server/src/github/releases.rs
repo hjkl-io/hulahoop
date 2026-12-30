@@ -1,7 +1,8 @@
 //! What GitHub says about a release's target before anything is published,
 //! and the reads and the one write that publishing makes.
 
-use super::{Github, GithubError, TokenScope};
+use super::{Github, TokenScope};
+use crate::hub::HubError;
 use anyhow::{bail, Context, Result};
 use reqwest::{Client, Method, StatusCode};
 use serde_json::{json, Value};
@@ -22,10 +23,7 @@ impl Github {
                 .map(|sha| Some(sha.to_string()))
                 .context("GitHub's answer about the commit carried no sha"),
             Err(error)
-                if matches!(
-                    GithubError::of(&error).and_then(|e| e.status),
-                    Some(404 | 422)
-                ) =>
+                if matches!(HubError::of(&error).and_then(|e| e.status), Some(404 | 422)) =>
             {
                 Ok(None)
             }
@@ -89,7 +87,7 @@ impl TokenScope {
 fn none_on_404(result: Result<Value>) -> Result<Option<Value>> {
     match result {
         Ok(found) => Ok(Some(found)),
-        Err(error) if GithubError::of(&error).and_then(|e| e.status) == Some(404) => Ok(None),
+        Err(error) if HubError::of(&error).and_then(|e| e.status) == Some(404) => Ok(None),
         Err(error) => Err(error),
     }
 }

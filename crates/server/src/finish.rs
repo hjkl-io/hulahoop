@@ -8,7 +8,7 @@
 
 use crate::db;
 use crate::engine::Engine;
-use crate::github::MergeState;
+use crate::hub::MergeState;
 use crate::model::Issue;
 use crate::parents::not_by_hand;
 use crate::services::{

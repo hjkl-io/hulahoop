@@ -4,8 +4,9 @@
 //! read it.
 
 use super::*;
+use crate::hub::HubError;
 use crate::pulls::tests::world as fresh_world;
-use crate::pulls::upkeep::{github_said, offered};
+use crate::pulls::upkeep::offered;
 use anyhow::anyhow;
 
 /// Done when 3, as a table: `(open, merged, ci, behind_by)` and whether
@@ -40,34 +41,34 @@ fn each_action_is_offered_only_on_an_open_pull_request_that_needs_it() {
 /// status is given whole.
 #[test]
 fn github_said_keeps_only_githubs_reason() {
-    let refused = anyhow!(GithubError {
+    let refused = anyhow!(HubError {
         status: Some(422),
         message: "GitHub refused PUT /repos/acme/widgets/pulls/1/update-branch (422 Unprocessable Entity): merge conflict between base and head".into(),
         rate_limited_until: None,
     });
     assert_eq!(
-        github_said(&refused),
+        HubError::said(&refused),
         "merge conflict between base and head"
     );
 
     let wrapped = refused.context("updating #1");
     assert_eq!(
-        github_said(&wrapped),
+        HubError::said(&wrapped),
         "merge conflict between base and head"
     );
 
-    let unreachable = anyhow!(GithubError {
+    let unreachable = anyhow!(HubError {
         status: None,
         message: "GitHub could not be reached (PUT /repos/acme/widgets/pulls/1/update-branch): connection refused".into(),
         rate_limited_until: None,
     });
     assert_eq!(
-        github_said(&unreachable),
+        HubError::said(&unreachable),
         "GitHub could not be reached (PUT /repos/acme/widgets/pulls/1/update-branch): connection refused"
     );
 
     let other = anyhow!("disk full").context("storing #1");
-    assert_eq!(github_said(&other), "storing #1: disk full");
+    assert_eq!(HubError::said(&other), "storing #1: disk full");
 }
 
 /// Decision 5: GitHub accepts the update and the head never moves within the

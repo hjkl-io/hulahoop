@@ -1,8 +1,8 @@
 //! What a pull request, its review and its diff look like to the app.
 
+use crate::hub::ConflictCheck;
 use async_graphql::{ComplexObject, Context, Enum, SimpleObject, ID};
 use chrono::{DateTime, Utc};
-use serde_json::Value;
 use uuid::Uuid;
 
 use crate::gql;
@@ -132,12 +132,14 @@ impl CiState {
 }
 
 impl MergeableState {
-    /// GitHub's `mergeable`: a boolean, or null while it computes.
-    pub(super) fn from_github(mergeable: &Value) -> Self {
-        match mergeable.as_bool() {
-            Some(true) => Self::Clean,
-            Some(false) => Self::Conflicting,
-            None => Self::Unknown,
+    /// The hub's conflict answer; `None` when the answer did not carry one,
+    /// as in a listing, so the cached state stays.
+    pub(super) fn from_hub(conflicts: ConflictCheck) -> Option<Self> {
+        match conflicts {
+            ConflictCheck::NotAsked => None,
+            ConflictCheck::Pending => Some(Self::Unknown),
+            ConflictCheck::Clean => Some(Self::Clean),
+            ConflictCheck::Conflicting => Some(Self::Conflicting),
         }
     }
 

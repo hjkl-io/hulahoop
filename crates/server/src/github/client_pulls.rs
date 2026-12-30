@@ -1,17 +1,11 @@
 //! What [`Github`] asks about a pull request: its files, reviews, checks,
 //! merge and branch.
 
-use super::client::{Github, GithubError, MAX_PAGES, PAGE_SIZE};
+use super::client::{Github, MAX_PAGES, PAGE_SIZE};
+use super::read::{has_number, pull_of, review_of};
+use crate::hub::{HubError, HubPull, HubReview};
 use anyhow::{bail, Result};
-
-/// What GitHub says about a pull request's merge.
-#[derive(Debug, Clone)]
-pub struct MergeState {
-    pub merged: bool,
-    pub merge_commit_sha: Option<String>,
-    pub merged_at: Option<String>,
-    pub state: String,
-}
+use serde_json::Value;
 
 /// Where GraphQL lives for a REST base: GitHub Enterprise serves REST under
 /// `/api/v3` and GraphQL beside it at `/api/graphql`.
@@ -30,7 +24,7 @@ impl Github {
         repo: &str,
         state: &str,
         page: usize,
-    ) -> Result<Vec<serde_json::Value>> {
+    ) -> Result<Vec<HubPull>> {
         let body = self
             .get(
                 &format!("/repos/{owner}/{repo}/pulls"),
@@ -43,22 +37,26 @@ impl Github {
                 ],
             )
             .await?;
-        Ok(body.as_array().cloned().unwrap_or_default())
+        Ok(numbered(
+            body.as_array().map(Vec::as_slice).unwrap_or_default(),
+        ))
     }
 
     /// Every open pull request, however many pages that takes (up to the cap).
-    pub async fn open_pulls(&self, owner: &str, repo: &str) -> Result<Vec<serde_json::Value>> {
-        self.list(
-            &format!("/repos/{owner}/{repo}/pulls"),
-            &[
-                ("state", "open".to_string()),
-                ("sort", "updated".to_string()),
-                ("direction", "desc".to_string()),
-            ],
-            None,
-            MAX_PAGES,
-        )
-        .await
+    pub async fn open_pulls(&self, owner: &str, repo: &str) -> Result<Vec<HubPull>> {
+        let listed = self
+            .list(
+                &format!("/repos/{owner}/{repo}/pulls"),
+                &[
+                    ("state", "open".to_string()),
+                    ("sort", "updated".to_string()),
+                    ("direction", "desc".to_string()),
+                ],
+                None,
+                MAX_PAGES,
+            )
+            .await?;
+        Ok(numbered(&listed))
     }
 
     /// Whether the token may list pull requests at all. A fine-grained token can
@@ -73,9 +71,16 @@ impl Github {
         .map(|_| ())
     }
 
-    pub async fn pull(&self, owner: &str, repo: &str, number: i64) -> Result<serde_json::Value> {
-        self.get(&format!("/repos/{owner}/{repo}/pulls/{number}"), &[])
-            .await
+    /// One pull request read alone, which carries its conflict answer and
+    /// line counts.
+    pub async fn pull(&self, owner: &str, repo: &str, number: i64) -> Result<HubPull> {
+        let pull = self
+            .get(&format!("/repos/{owner}/{repo}/pulls/{number}"), &[])
+            .await?;
+        if !has_number(&pull) {
+            bail!("GitHub sent a pull request without a number");
+        }
+        Ok(pull_of(&pull))
     }
 
     /// The changed files with their unified hunks. GitHub leaves `patch` out for
@@ -96,19 +101,16 @@ impl Github {
     }
 
     /// Submitted reviews, oldest first.
-    pub async fn reviews(
-        &self,
-        owner: &str,
-        repo: &str,
-        number: i64,
-    ) -> Result<Vec<serde_json::Value>> {
-        self.list(
-            &format!("/repos/{owner}/{repo}/pulls/{number}/reviews"),
-            &[],
-            None,
-            10,
-        )
-        .await
+    pub async fn reviews(&self, owner: &str, repo: &str, number: i64) -> Result<Vec<HubReview>> {
+        let reviews = self
+            .list(
+                &format!("/repos/{owner}/{repo}/pulls/{number}/reviews"),
+                &[],
+                None,
+                10,
+            )
+            .await?;
+        Ok(reviews.iter().map(review_of).collect())
     }
 
     /// Line comments on the diff, oldest first.
@@ -255,18 +257,20 @@ impl Github {
         event: &str,
         body: Option<&str>,
         comments: &[serde_json::Value],
-    ) -> Result<serde_json::Value> {
+    ) -> Result<HubReview> {
         let mut payload = serde_json::json!({ "event": event, "comments": comments });
         if let Some(body) = body.filter(|b| !b.trim().is_empty()) {
             payload["body"] = serde_json::Value::String(body.to_string());
         }
-        self.send(
-            reqwest::Method::POST,
-            &format!("/repos/{owner}/{repo}/pulls/{number}/reviews"),
-            &[],
-            Some(&payload),
-        )
-        .await
+        let review = self
+            .send(
+                reqwest::Method::POST,
+                &format!("/repos/{owner}/{repo}/pulls/{number}/reviews"),
+                &[],
+                Some(&payload),
+            )
+            .await?;
+        Ok(review_of(&review))
     }
 
     /// Merges on GitHub. `method` is `merge`, `squash` or `rebase`. `sha` pins
@@ -279,14 +283,16 @@ impl Github {
         number: i64,
         method: &str,
         sha: &str,
-    ) -> Result<serde_json::Value> {
-        self.send(
-            reqwest::Method::PUT,
-            &format!("/repos/{owner}/{repo}/pulls/{number}/merge"),
-            &[],
-            Some(&serde_json::json!({ "merge_method": method, "sha": sha })),
-        )
-        .await
+    ) -> Result<Option<String>> {
+        let answer = self
+            .send(
+                reqwest::Method::PUT,
+                &format!("/repos/{owner}/{repo}/pulls/{number}/merge"),
+                &[],
+                Some(&serde_json::json!({ "merge_method": method, "sha": sha })),
+            )
+            .await?;
+        Ok(answer["sha"].as_str().map(str::to_string))
     }
 
     /// Whether a branch is still on GitHub. The exact-match ref endpoint
@@ -300,7 +306,7 @@ impl Github {
             .await
         {
             Ok(_) => Ok(true),
-            Err(error) if GithubError::of(&error).and_then(|e| e.status) == Some(404) => Ok(false),
+            Err(error) if HubError::of(&error).and_then(|e| e.status) == Some(404) => Ok(false),
             Err(error) => Err(error),
         }
     }
@@ -323,11 +329,21 @@ impl Github {
     }
 }
 
+/// The pull requests of a listing that name their number; an entry without
+/// one cannot be stored or read again.
+fn numbered(listed: &[Value]) -> Vec<HubPull> {
+    listed
+        .iter()
+        .filter(|pull| has_number(pull))
+        .map(pull_of)
+        .collect()
+}
+
 /// GitHub's answer to deleting a branch that is not there: a 404, or a 422
 /// saying the reference does not exist. Any other refusal, such as a
 /// protected branch, is a real one.
 fn branch_already_gone(error: &anyhow::Error) -> bool {
-    let Some(error) = GithubError::of(error) else {
+    let Some(error) = HubError::of(error) else {
         return false;
     };
     match error.status {

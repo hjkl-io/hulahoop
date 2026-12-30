@@ -3,6 +3,7 @@
 use super::reading::non_empty;
 use crate::engine::Engine;
 use crate::github::Github;
+use crate::hub::HubPull;
 use anyhow::Result;
 use futures::future;
 use hulahoop_core::runspec::{CheckAnnotation, FailingCheck, PullRequestInput, ReviewCommentInput};
@@ -153,7 +154,7 @@ fn rest_comments(comments: &[Value]) -> Vec<ReviewCommentInput> {
 
 /// The section, or `None` when there is nothing to fix.
 fn feedback_from(
-    pull: &Value,
+    pull: &HubPull,
     runs: &[Value],
     combined: &Value,
     annotations: &HashMap<i64, Vec<Value>>,
@@ -170,9 +171,9 @@ fn feedback_from(
         return None;
     }
     Some(PullRequestInput {
-        number: pull["number"].as_i64().unwrap_or_default(),
-        url: pull["html_url"].as_str().unwrap_or_default().to_string(),
-        head_sha: pull["head"]["sha"].as_str().unwrap_or_default().to_string(),
+        number: pull.number,
+        url: pull.url.clone(),
+        head_sha: pull.head_sha.clone(),
         checks,
         comments,
         omitted_checks: 0,
@@ -198,7 +199,7 @@ impl Engine {
             let (o, r) = (repo.owner.clone(), repo.name.clone());
             async move {
                 let pull = github.pull(&o, &r, number).await?;
-                let head = pull["head"]["sha"].as_str().unwrap_or_default();
+                let head = pull.head_sha.as_str();
                 let (runs, combined, comments) = futures::try_join!(
                     github.check_runs(&o, &r, head),
                     github.combined_status(&o, &r, head),
