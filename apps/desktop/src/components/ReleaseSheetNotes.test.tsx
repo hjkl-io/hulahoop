@@ -7,7 +7,8 @@ import type { NotesWriting, Release, ReleasePreview } from "../releaseApi";
 
 // When the sheet asks for written notes, and what it does with them: it asks
 // on open (new release or saved draft) and once after a burst of ticks, never
-// while the person has touched the notes; a change to release_writings while
+// while the person has touched the notes; while they are written the box
+// waits, unless the person opens it; a change to release_writings while
 // writing asks the preview again; Replace writes again and saves the notes
 // back to the server (blank, on a draft that stored them).
 
@@ -97,13 +98,30 @@ beforeEach(() => {
 });
 
 describe("ReleaseSheet and written notes", () => {
-  it("asks for the notes once a new release opens, and stays usable while they are written", async () => {
+  it("asks for the notes once a new release opens, and the box waits while they are written", async () => {
     setup();
     await waitFor(() => expect(api.writeReleaseNotes).toHaveBeenCalledWith("repo-a", null, [], false));
-    expect(await screen.findByText("Writing the notes…")).toBeTruthy();
-    expect(notes().disabled).toBe(false);
+    expect((await screen.findByRole("status")).textContent).toBe("Preparing release notes…");
+    expect(screen.queryByTestId("notes")).toBeNull();
     expect(task("EX-3").disabled).toBe(false);
     expect((screen.getByRole("button", { name: "Save draft" }) as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  it("opens the waiting box when the person chooses to write the notes", async () => {
+    setup();
+    await userEvent.click(await screen.findByRole("button", { name: "Write them myself" }));
+    expect(screen.queryByRole("status")).toBeNull();
+    expect(notes().disabled).toBe(false);
+    expect(notes().value).toBe(PLAIN);
+    expect(screen.getByText("Writing the notes…")).toBeTruthy();
+  });
+
+  it("shows no waiting box without a writer", async () => {
+    api.writeReleaseNotes.mockResolvedValue(writing("none"));
+    setup();
+    await waitFor(() => expect(notes().value).toBe(PLAIN));
+    expect(screen.queryByRole("status")).toBeNull();
+    expect(notes().disabled).toBe(false);
   });
 
   it("asks for a saved draft's notes with its own ticks", async () => {
@@ -129,6 +147,7 @@ describe("ReleaseSheet and written notes", () => {
   it("never asks while the person has touched the notes", async () => {
     setup();
     await waitFor(() => expect(api.writeReleaseNotes).toHaveBeenCalledTimes(1));
+    await userEvent.click(await screen.findByRole("button", { name: "Write them myself" }));
     await userEvent.click(notes());
     await userEvent.type(notes(), " Mine.");
     await userEvent.click(task("EX-3"));
@@ -140,7 +159,7 @@ describe("ReleaseSheet and written notes", () => {
   it("asks the preview again on a change to the writings while writing, and shows the written text", async () => {
     setup();
     await waitFor(() => expect(api.writeReleaseNotes).toHaveBeenCalledTimes(1));
-    await screen.findByText("Writing the notes…");
+    await screen.findByText("Preparing release notes…");
     const previews = api.previewRelease.mock.calls.length;
     api.previewRelease.mockResolvedValue(preview(WRITTEN, "ready"));
     act(() => announce({ tables: ["release_writings"], issueIds: [], runIds: [], reloadAll: false }));
