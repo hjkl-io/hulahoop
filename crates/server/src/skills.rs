@@ -34,7 +34,7 @@ pub const RELEASE_NOTES: &str = include_str!("../skills/release-notes.md");
 pub const RELEASE_NOTES_NAME: &str = "release-notes";
 
 /// Hulahoop's guidance for using its MCP tools inside a run: a word-for-word
-/// copy of `skills/hulahoop/SKILL.md` in `theskilllab/hulahoop-extensions`.
+/// copy of `skills/hulahoop/SKILL.md` in `hjkl-io/hulahoop-extensions`.
 /// The runner hands it to every Pi and Claude Code run; it is not a skill row,
 /// so nobody edits or detaches it.
 pub const TOOLS_SKILL: &str = include_str!("../skills/hulahoop.md");

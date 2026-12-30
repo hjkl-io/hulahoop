@@ -56,7 +56,7 @@ fn the_no_repository_text_ends_through_the_tools() {
 }
 
 /// The skill is a word-for-word copy of `skills/hulahoop/SKILL.md` in
-/// `theskilllab/hulahoop-extensions` at commit
+/// `hjkl-io/hulahoop-extensions` at commit
 /// 4ee54215bff71e8d86893e8a93df4cc58fa09f9b. A change upstream is copied
 /// here byte for byte, and this hash with it.
 #[test]

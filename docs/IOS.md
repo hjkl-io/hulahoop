@@ -37,13 +37,13 @@ CI does the same in `.github/workflows/ios.yml`, started by hand
 `.github/workflows/testflight.yml` builds the app for devices on a GitHub
 macOS runner (`macos-26`, for Xcode 26, the oldest Apple accepts), lets Apple
 sign it and uploads it to TestFlight. It starts by hand
-(`gh workflow run testflight.yml --repo theskilllab/hulahoop`) and on every
+(`gh workflow run testflight.yml --repo hjkl-io/hulahoop`) and on every
 pushed `v*` tag, pre-releases included. It never runs on pull requests, and
 the Mac release (`release.yml`) does not depend on it.
 
 ### Secrets
 
-Repository secrets on `theskilllab/hulahoop` (Settings, Secrets and variables,
+Repository secrets on `hjkl-io/hulahoop` (Settings, Secrets and variables,
 Actions), all from the App Store Connect API key named `hulahoop-testflight`
 (Admin access):
 
@@ -54,9 +54,9 @@ Actions), all from the App Store Connect API key named `hulahoop-testflight`
 | `TESTFLIGHT_API_KEY_P8` | The whole text of the downloaded `AuthKey_<Key ID>.p8` file, including the `-----BEGIN PRIVATE KEY-----` and `-----END PRIVATE KEY-----` lines. Not base64. |
 
 ```sh
-gh secret set TESTFLIGHT_API_KEY_P8 --repo theskilllab/hulahoop < AuthKey_XXXXXXXXXX.p8
-gh secret set TESTFLIGHT_API_KEY_ID --repo theskilllab/hulahoop
-gh secret set TESTFLIGHT_API_ISSUER_ID --repo theskilllab/hulahoop
+gh secret set TESTFLIGHT_API_KEY_P8 --repo hjkl-io/hulahoop < AuthKey_XXXXXXXXXX.p8
+gh secret set TESTFLIGHT_API_KEY_ID --repo hjkl-io/hulahoop
+gh secret set TESTFLIGHT_API_ISSUER_ID --repo hjkl-io/hulahoop
 ```
 
 A run with one of them missing fails in its first step and names it. The Mac

@@ -78,7 +78,7 @@ describe("downloads", () => {
     expect(text).not.toContain(UNSIGNED);
     expect(text).toContain("**The host that runs the agents** takes one of the `hulahoop-*.tar.gz` assets");
     expect(text).toContain(
-      "`curl -fsSL https://raw.githubusercontent.com/theskilllab/hulahoop/stable/scripts/install.sh | bash`",
+      "`curl -fsSL https://raw.githubusercontent.com/hjkl-io/hulahoop/stable/scripts/install.sh | bash`",
     );
     expect(text).toContain("The host needs the agent CLIs; the Mac only needs the app.");
     expect(text).not.toContain("## Downloads");
@@ -178,7 +178,7 @@ describe("notes", () => {
 });
 
 const NEEDS = { query: {}, mutation: {}, subscription: {} };
-const URL_ = "https://github.com/theskilllab/hulahoop/releases/download/v0.3.0/Hulahoop_0.3.0_aarch64.app.tar.gz";
+const URL_ = "https://github.com/hjkl-io/hulahoop/releases/download/v0.3.0/Hulahoop_0.3.0_aarch64.app.tar.gz";
 
 function made() {
   return manifest({ version: "0.3.0", url: URL_, signature: "sig", needs: NEEDS, date: new Date("2026-12-13T10:00:00Z") });
@@ -208,7 +208,7 @@ describe("withNotes", () => {
 
 /** One entry of GitHub's `workflow_runs`, newest first as the API lists them. */
 function run(id: number, status: string, conclusion: string | null, created: string) {
-  return { id, status, conclusion, created_at: created, html_url: `https://github.com/theskilllab/hulahoop/actions/runs/${id}` };
+  return { id, status, conclusion, created_at: created, html_url: `https://github.com/hjkl-io/hulahoop/actions/runs/${id}` };
 }
 
 describe("ciVerdict", () => {
@@ -224,7 +224,7 @@ describe("ciVerdict", () => {
       run(1, "completed", "failure", "2026-12-13T10:00:00Z"),
     ]);
     expect(verdict.ok).toBe(true);
-    expect(verdict.url).toBe("https://github.com/theskilllab/hulahoop/actions/runs/2");
+    expect(verdict.url).toBe("https://github.com/hjkl-io/hulahoop/actions/runs/2");
   });
 
   it("refuses while the newest run is still going, even after an older success", () => {
@@ -234,7 +234,7 @@ describe("ciVerdict", () => {
     ]);
     expect(verdict.ok).toBe(false);
     expect(verdict.why).toMatch(/still running/);
-    expect(verdict.url).toBe("https://github.com/theskilllab/hulahoop/actions/runs/2");
+    expect(verdict.url).toBe("https://github.com/hjkl-io/hulahoop/actions/runs/2");
   });
 
   it("refuses a cancelled run", () => {
@@ -247,7 +247,7 @@ describe("ciVerdict", () => {
     const verdict = ciVerdict([run(4, "completed", "failure", "2026-12-13T11:00:00Z")]);
     expect(verdict.ok).toBe(false);
     expect(verdict.why).toMatch(/failure/);
-    expect(verdict.url).toBe("https://github.com/theskilllab/hulahoop/actions/runs/4");
+    expect(verdict.url).toBe("https://github.com/hjkl-io/hulahoop/actions/runs/4");
   });
 });
 

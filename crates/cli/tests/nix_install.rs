@@ -58,7 +58,7 @@ fn release_workflow_moves_the_stable_branch() {
 fn the_install_guide_documents_channels_and_security() {
     let readme = repo_file("docs/INSTALL.md");
     for needle in [
-        "github:theskilllab/hulahoop/stable",
+        "github:hjkl-io/hulahoop/stable",
         "services.hulahoop",
         "connection.json",
         "Cloudflare",

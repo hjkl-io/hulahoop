@@ -4,7 +4,7 @@
 # `hulahoop install` inside it, which sets up the service. This script runs no
 # sudo; `hulahoop install` prints each command it runs with sudo first.
 #
-#   curl -fsSL https://raw.githubusercontent.com/theskilllab/hulahoop/stable/scripts/install.sh | bash
+#   curl -fsSL https://raw.githubusercontent.com/hjkl-io/hulahoop/stable/scripts/install.sh | bash
 #
 # HULAHOOP_VERSION picks a release (v0.3.0), else the latest one is taken.
 # HULAHOOP_RELEASE_URL names a directory holding the release assets instead,
@@ -24,7 +24,7 @@
 # half way runs nothing.
 set -euo pipefail
 
-RELEASES="https://github.com/theskilllab/hulahoop/releases"
+RELEASES="https://github.com/hjkl-io/hulahoop/releases"
 STEPS="check, fetch, unpack"
 
 fail() {

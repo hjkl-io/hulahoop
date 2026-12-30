@@ -327,11 +327,11 @@ fn the_release_address_follows_hulahoop_version_then_latest() {
     let cases = [
         (
             Some("v9.9.9"),
-            "https://github.com/theskilllab/hulahoop/releases/download/v9.9.9/",
+            "https://github.com/hjkl-io/hulahoop/releases/download/v9.9.9/",
         ),
         (
             None,
-            "https://github.com/theskilllab/hulahoop/releases/latest/download/",
+            "https://github.com/hjkl-io/hulahoop/releases/latest/download/",
         ),
     ];
     for (version, base) in cases {

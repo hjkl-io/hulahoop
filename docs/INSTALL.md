@@ -111,12 +111,12 @@ The flake exports `packages.<system>.hulahoop` (also `default`) for `x86_64-linu
 `aarch64-linux` and `aarch64-darwin`: the headless binary, wrapped so
 `jj`, `git` and `direnv` are on its `PATH`. It also exports
 `nixosModules.default`, which provides `services.hulahoop`. Try it with
-`nix run github:theskilllab/hulahoop -- --help`.
+`nix run github:hjkl-io/hulahoop -- --help`.
 
 Two channels, as two flake inputs:
 
-- **Follow `main`:** `github:theskilllab/hulahoop`
-- **Follow releases:** `github:theskilllab/hulahoop/stable`; the release workflow moves
+- **Follow `main`:** `github:hjkl-io/hulahoop`
+- **Follow releases:** `github:hjkl-io/hulahoop/stable`; the release workflow moves
   the `stable` branch to each `v*` tag.
 
 A nix build is updated through its flake input: there `hulahoop update --check` prints
@@ -129,7 +129,7 @@ migration. Nothing is run by hand.
 
 ```nix
 {
-  inputs.hulahoop.url = "github:theskilllab/hulahoop/stable"; # or "github:theskilllab/hulahoop"
+  inputs.hulahoop.url = "github:hjkl-io/hulahoop/stable"; # or "github:hjkl-io/hulahoop"
   inputs.hulahoop.inputs.nixpkgs.follows = "nixpkgs";
 
   outputs = { nixpkgs, hulahoop, ... }: {

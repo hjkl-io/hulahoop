@@ -8,7 +8,7 @@
 const NOTES_KEY = "hulahoop.releaseNotes";
 const ANNOUNCED_KEY = "hulahoop.releaseNotes.announced";
 /** The repository the updater's endpoint in `tauri.conf.json` reads releases from. */
-const RELEASES = "https://github.com/theskilllab/hulahoop/releases/tag/v";
+const RELEASES = "https://github.com/hjkl-io/hulahoop/releases/tag/v";
 
 interface Saved {
   version: string;

@@ -12,7 +12,7 @@ beforeEach(() => localStorage.clear());
 
 describe("releaseUrl", () => {
   it("is the release's page on GitHub, tagged with a v", () => {
-    expect(releaseUrl("0.1.5")).toBe("https://github.com/theskilllab/hulahoop/releases/tag/v0.1.5");
+    expect(releaseUrl("0.1.5")).toBe("https://github.com/hjkl-io/hulahoop/releases/tag/v0.1.5");
   });
 });
 
