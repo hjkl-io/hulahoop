@@ -125,6 +125,46 @@ fn without_a_server_doctor_skips_the_tools_and_does_not_fail() {
     let _ = fs::remove_dir_all(root);
 }
 
+/// A connection file left by a server that has gone names a dead pid: doctor
+/// skips the tools as with no server, and the probe of that pid says nothing
+/// of its own on either stream.
+#[test]
+fn a_stale_connection_file_is_a_quiet_skip() {
+    let root = temp_dir("stale");
+    let data = root.join("data");
+    fs::create_dir_all(&data).unwrap();
+    let (bin, log) = (root.join("bin"), root.join("calls.log"));
+    stand_ins(&bin, &log);
+    let mut child = Command::new("true").spawn().unwrap();
+    let pid = child.id();
+    child.wait().unwrap();
+    fs::write(
+        data.join("connection.json"),
+        serde_json::json!({
+            "url": "http://127.0.0.1:4999",
+            "port": 4999,
+            "token": TOKEN,
+            "pid": pid,
+        })
+        .to_string(),
+    )
+    .unwrap();
+
+    let output = doctor(&data, &bin);
+    let out = text(&output);
+    let lines = tools_lines(&out);
+    assert_eq!(lines.len(), 1, "one tools line:\n{out}");
+    assert!(lines[0].starts_with("skip  tools    "), "{out}");
+    assert!(output.status.success(), "a skip is not a failure:\n{out}");
+    // The wording differs between kill programs, so both halves are checked.
+    assert!(!out.contains("kill:"), "the probe's error leaked:\n{out}");
+    assert!(
+        !out.contains("No such process"),
+        "the probe's error leaked:\n{out}"
+    );
+    let _ = fs::remove_dir_all(root);
+}
+
 /// With a server running, each harness is made to connect to its endpoint
 /// and gets a line of its own; the token travels by environment only.
 #[test]
