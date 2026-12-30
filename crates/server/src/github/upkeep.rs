@@ -3,7 +3,8 @@
 //! re-running a run's failed jobs and merging the base into a pull request's branch.
 
 use super::client::MAX_PAGES;
-use super::{Github, GithubError};
+use super::Github;
+use crate::hub::HubError;
 use anyhow::Result;
 use reqwest::Method;
 use serde_json::{json, Value};
@@ -46,7 +47,7 @@ impl Github {
         let path = format!("/repos/{owner}/{repo}/compare/{base_ref}...{head_sha}");
         match self.get(&path, &query).await {
             Ok(body) => Ok(body["behind_by"].as_i64()),
-            Err(error) if GithubError::of(&error).and_then(|e| e.status) == Some(404) => Ok(None),
+            Err(error) if HubError::of(&error).and_then(|e| e.status) == Some(404) => Ok(None),
             Err(error) => Err(error),
         }
     }

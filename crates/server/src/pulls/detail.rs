@@ -5,7 +5,6 @@ use hulahoop_core::IssueStatus;
 use serde_json::Value;
 use uuid::Uuid;
 
-use super::reading::is_merged;
 use super::upkeep::AskedNow;
 use super::{
     ci_state, gate, review, Gate, LinkedRepo, MergeMethod, MergeableState, PullRequest,
@@ -13,6 +12,7 @@ use super::{
 };
 use crate::engine::Engine;
 use crate::github::Github;
+use crate::hub::{HubPull, HubReview};
 use crate::services::{IssueService, PullRequestService, RunService};
 
 impl Engine {
@@ -79,8 +79,8 @@ impl Engine {
     ) -> Result<Fresh> {
         let (o, r) = (repo.owner.as_str(), repo.name.as_str());
         let pull = github.pull(o, r, number).await?;
-        let head = pull["head"]["sha"].as_str().unwrap_or_default().to_string();
-        let open = pull["state"].as_str() == Some("open") && !is_merged(&pull);
+        let head = pull.head_sha.clone();
+        let open = pull.state == "open" && !pull.merged;
         let wait = if open {
             Some(self.rerun_wait(github, repo, number, &head).await?)
         } else {
@@ -111,7 +111,9 @@ impl Engine {
         // just saw; the gate reads it back from the row.
         let asked = AskedNow {
             ci: Some(ci),
-            mergeable: Some(MergeableState::from_github(&pull["mergeable"])),
+            mergeable: Some(
+                MergeableState::from_hub(pull.conflicts).unwrap_or(MergeableState::Unknown),
+            ),
             behind_by,
         };
         let merge_methods = merge_methods(&settings);
@@ -158,13 +160,13 @@ impl Engine {
     async fn store_and_gate(
         &self,
         repo: &LinkedRepo,
-        pull: &Value,
-        reviews: &[Value],
+        pull: &HubPull,
+        reviews: &[HubReview],
         methods: &[MergeMethod],
         asked: AskedNow,
         login: Option<&str>,
     ) -> Result<(PullRequest, Gate)> {
-        let number = pull["number"].as_i64().unwrap_or_default();
+        let number = pull.number;
         let before = PullRequestService::new(&self.db)
             .find(repo.id, number)
             .await?;
@@ -208,8 +210,8 @@ impl Engine {
 /// One pull request read fresh from GitHub, with its gate. See
 /// [`Engine::fresh_pull`].
 pub(super) struct Fresh {
-    pub(super) pull: Value,
-    pub(super) reviews: Vec<Value>,
+    pub(super) pull: HubPull,
+    pub(super) reviews: Vec<HubReview>,
     pub(super) runs: Vec<Value>,
     pub(super) combined: Value,
     pub(super) merge_methods: Vec<MergeMethod>,

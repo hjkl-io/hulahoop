@@ -1,6 +1,6 @@
 //! Which review and merge buttons a person gets on a pull request, and why not.
 
-use serde_json::Value;
+use crate::hub::HubPull;
 
 use super::conflict_check::checking_reason;
 use super::{
@@ -104,8 +104,8 @@ pub fn gate(
 
 /// Whether a pull request's branch lives in the linked repository itself.
 /// A fork's branch, or one whose fork is gone (`head.repo` is null), does not.
-pub(super) fn same_repository(repo: &LinkedRepo, pull: &Value) -> bool {
-    pull["head"]["repo"]["full_name"]
-        .as_str()
+pub(super) fn same_repository(repo: &LinkedRepo, pull: &HubPull) -> bool {
+    pull.head_repo
+        .as_deref()
         .is_some_and(|name| name.eq_ignore_ascii_case(&repo.full_name()))
 }

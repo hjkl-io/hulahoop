@@ -7,9 +7,10 @@ use super::*;
 use crate::db;
 use crate::db::Db;
 use crate::engine::{Engine, RunCompletion};
-use crate::github::GithubError;
+use crate::github::read::{pull_of, review_of};
 use crate::gql;
 use crate::gql::testing::schema_as_owner;
+use crate::hub::HubReview;
 use crate::services::pull_requests::CachedPull;
 use crate::services::{IssueService, PullRequestService};
 use axum::extract::{ConnectInfo, Path as UrlPath, Query, Request, State};
@@ -37,6 +38,7 @@ use uuid::Uuid;
 mod actions;
 mod ci_state;
 mod conflict_check;
+mod conflicts_from_hub;
 pub(crate) mod fake_upkeep;
 mod rate_limit_text;
 mod rerun_wait;
@@ -1480,7 +1482,7 @@ async fn a_sync_read_before_a_merge_does_not_reopen_it() {
         .engine
         .store_pull(
             &repo,
-            &read_before,
+            &pull_of(&read_before),
             ReviewState::Approved,
             AskedNow::default(),
             None,
@@ -1506,7 +1508,7 @@ async fn a_sync_read_before_a_merge_does_not_reopen_it() {
         .engine
         .store_pull(
             &repo,
-            &same_second,
+            &pull_of(&same_second),
             ReviewState::Approved,
             AskedNow::default(),
             None,
@@ -1669,31 +1671,45 @@ fn review_by(login: &str, state: &str, commit: &str) -> Value {
     json!({ "user": { "login": login, "type": "User" }, "state": state, "commit_id": commit })
 }
 
+/// Reviews as the fake GitHub serves them, read the way the client reads them.
+fn read_reviews(reviews: &[Value]) -> Vec<HubReview> {
+    reviews.iter().map(review_of).collect()
+}
+
 /// A request for changes holds until the author pushes; then the pull
 /// request waits on its reviewer again, one round further on.
 #[test]
 fn a_push_after_a_change_request_starts_the_next_round() {
-    let pull = pull_json(1, "hulahoop-dev[bot]", "sha2");
-    let waiting = review(&pull, &[review_by(ME, "CHANGES_REQUESTED", "sha2")]);
+    let pull = pull_of(&pull_json(1, "hulahoop-dev[bot]", "sha2"));
+    let waiting = review(
+        &pull,
+        &read_reviews(&[review_by(ME, "CHANGES_REQUESTED", "sha2")]),
+    );
     assert_eq!(waiting.state, ReviewState::ChangesRequested);
     assert_eq!(waiting.changes_requested, Some(1));
 
-    let answered = review(&pull, &[review_by(ME, "CHANGES_REQUESTED", "sha1")]);
+    let answered = review(
+        &pull,
+        &read_reviews(&[review_by(ME, "CHANGES_REQUESTED", "sha1")]),
+    );
     assert_eq!(answered.state, ReviewState::ReviewRequested);
     assert_eq!(answered.changes_requested, Some(1));
 
-    let twice = [
+    let twice = read_reviews(&[
         review_by(ME, "CHANGES_REQUESTED", "sha0"),
         review_by("octo", "APPROVED", "sha1"),
         review_by(ME, "CHANGES_REQUESTED", "sha1"),
-    ];
+    ]);
     let third = review(&pull, &twice);
     assert_eq!(third.state, ReviewState::ReviewRequested);
     assert_eq!(third.changes_requested, Some(2));
 
     let mut withdrawn = review_by(ME, "DISMISSED", "sha1");
     withdrawn["user"]["login"] = json!("octo");
-    let dismissed = review(&pull, &[withdrawn, review_by(ME, "APPROVED", "sha2")]);
+    let dismissed = review(
+        &pull,
+        &read_reviews(&[withdrawn, review_by(ME, "APPROVED", "sha2")]),
+    );
     assert_eq!(dismissed.state, ReviewState::Approved);
     assert_eq!(dismissed.changes_requested, Some(0));
 
@@ -1702,9 +1718,11 @@ fn a_push_after_a_change_request_starts_the_next_round() {
         vec![ME.to_string()],
         "only the requests the push answered are asked again"
     );
-    assert!(
-        reviewers_to_ask_again(&pull, &[review_by(ME, "CHANGES_REQUESTED", "sha2")]).is_empty()
-    );
+    assert!(reviewers_to_ask_again(
+        &pull,
+        &read_reviews(&[review_by(ME, "CHANGES_REQUESTED", "sha2")])
+    )
+    .is_empty());
 }
 
 /// An agent's rework lists the pull request under "Needs my review" again,

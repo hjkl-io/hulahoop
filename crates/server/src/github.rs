@@ -16,13 +16,13 @@ mod client_pulls;
 mod commits;
 mod installations;
 mod permissions;
+pub(crate) mod read;
 pub(crate) mod releases;
 mod tokens;
 mod upkeep;
 
 pub use app_token::{can_sign, mint_token, StoredApp};
-pub use client::{Github, GithubError};
-pub use client_pulls::MergeState;
+pub use client::Github;
 pub use installations::{
     fetch_slug, installation_ids, installations_at, list_repositories, GithubInstallation,
     GithubRepo,
@@ -63,3 +63,7 @@ mod scoped_token_tests;
 #[cfg(test)]
 #[path = "github/tests/installation_tests.rs"]
 mod installation_tests;
+
+#[cfg(test)]
+#[path = "github/tests/read_tests.rs"]
+mod read_tests;

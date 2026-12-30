@@ -2,7 +2,7 @@
 //! its answers leaves on the release, and who may press it.
 
 use super::{commit, keys, world, OnPost, World};
-use crate::github::GithubError;
+use crate::hub::HubError;
 use crate::release_drafts::publish::{answer_of, Answer};
 use crate::services::releases::{RecordedTag, ReleaseHistoryService};
 use anyhow::anyhow;
@@ -207,7 +207,7 @@ async fn a_server_error_or_a_broken_answer_leaves_an_unanswered_locked_draft() {
 }
 
 fn github_error(status: Option<u16>, message: &str, limited: bool) -> anyhow::Error {
-    anyhow!(GithubError {
+    anyhow!(HubError {
         status,
         message: message.to_string(),
         rate_limited_until: limited.then(Utc::now),

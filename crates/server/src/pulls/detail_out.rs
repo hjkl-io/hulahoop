@@ -13,6 +13,7 @@ use super::{
     PullRequestReview,
 };
 use crate::engine::Engine;
+use crate::hub::HubReview;
 use crate::services::PullRequestService;
 
 impl Engine {
@@ -72,12 +73,12 @@ pub(super) fn detail_of(
     all_comments.extend(pending);
     PullRequestDetail {
         pull_request,
-        body: non_empty(&pull["body"]),
+        body: pull.body,
         files: files.iter().map(file_out).collect(),
         comments: all_comments,
         reviews: reviews
             .iter()
-            .filter(|review| review["state"].as_str() != Some("PENDING"))
+            .filter(|review| review.state != "PENDING")
             .map(review_out)
             .collect(),
         checks: checks_out(&runs, &combined),
@@ -107,7 +108,7 @@ fn comment_out(comment: &Value) -> PullRequestComment {
             .as_str()
             .unwrap_or_default()
             .to_string(),
-        created_at: parse_time(&comment["created_at"]).unwrap_or_else(Utc::now),
+        created_at: parse_time(comment["created_at"].as_str()).unwrap_or_else(Utc::now),
         pending: false,
         only_in_hulahoop: false,
     }
@@ -152,14 +153,11 @@ fn file_out(file: &Value) -> PullRequestFile {
     }
 }
 
-fn review_out(review: &Value) -> PullRequestReview {
+fn review_out(review: &HubReview) -> PullRequestReview {
     PullRequestReview {
-        author_login: review["user"]["login"]
-            .as_str()
-            .unwrap_or_default()
-            .to_string(),
-        state: review["state"].as_str().unwrap_or_default().to_string(),
-        body: non_empty(&review["body"]),
-        submitted_at: parse_time(&review["submitted_at"]),
+        author_login: review.author.clone(),
+        state: review.state.clone(),
+        body: review.body.clone(),
+        submitted_at: parse_time(review.submitted_at.as_deref()),
     }
 }

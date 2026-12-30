@@ -3,7 +3,7 @@
 
 use super::ReleaseRead;
 use crate::engine::Engine;
-use crate::pulls::upkeep::github_said;
+use crate::hub::HubError;
 use crate::pulls::{ci_state, CiState};
 use hulahoop_core::checks::is_failing_conclusion;
 use serde_json::Value;
@@ -59,7 +59,7 @@ impl Engine {
             }
             Err(error) => ReleaseCi::unknown(format!(
                 "GitHub would not show the checks: {}",
-                github_said(&error)
+                HubError::said(&error)
             )),
         }
     }

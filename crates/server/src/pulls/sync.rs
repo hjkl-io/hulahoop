@@ -3,15 +3,14 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use anyhow::{anyhow, bail, Context as _, Result};
+use anyhow::{bail, Context as _, Result};
 use chrono::{DateTime, Utc};
-use serde_json::Value;
 use tokio::time;
 use tokio::time::Instant;
 use uuid::Uuid;
 
 use super::cache::rate_limit_reason;
-use super::reading::{is_merged, non_empty, parse_time, timestamp};
+use super::reading::{parse_time, timestamp};
 use super::upkeep::AskedNow;
 use super::{
     ci_state, review, review_state, CiState, LinkedRepo, MergeableState, Review, ReviewState,
@@ -19,7 +18,8 @@ use super::{
 };
 use crate::db;
 use crate::engine::Engine;
-use crate::github::{Github, GithubError};
+use crate::github::Github;
+use crate::hub::{ConflictCheck, HubError, HubPull};
 use crate::services::pull_requests::{CachedPull, PullRecord};
 use crate::services::{PullRequestService, SettingService};
 
@@ -85,7 +85,7 @@ impl Engine {
                 Ok(()) => None,
                 Err(error) => {
                     tracing::warn!(repo = %repo.full_name(), "pull request sync: {error:#}");
-                    if let Some(until) = GithubError::rate_limit(&error) {
+                    if let Some(until) = HubError::rate_limit(&error) {
                         // Every further call would be refused too: stop here,
                         // say until when, and leave the other repositories as
                         // they were.
@@ -128,15 +128,13 @@ impl Engine {
             })
             .await
             .context(listing.clone())?;
-        let mut seen: HashMap<i64, Value> = HashMap::new();
+        let mut seen: HashMap<i64, HubPull> = HashMap::new();
         let open = github
             .open_pulls(&repo.owner, &repo.name)
             .await
             .context(listing)?;
         for pull in recent.into_iter().chain(open) {
-            if let Some(number) = pull["number"].as_i64() {
-                seen.insert(number, pull);
-            }
+            seen.insert(pull.number, pull);
         }
 
         // When a pull request last merged in this repository. A merge moves a
@@ -145,7 +143,7 @@ impl Engine {
         // is asked again when it is older than this.
         let last_merge = seen
             .values()
-            .filter_map(|pull| parse_time(&pull["merged_at"]))
+            .filter_map(|pull| parse_time(pull.merged_at.as_deref()))
             .max();
         self.open_checks_after_seen_merge(repo, last_merge).await?;
 
@@ -158,8 +156,9 @@ impl Engine {
 
         let cutoff = Utc::now() - chrono::Duration::days(KEEP_CLOSED_DAYS);
         for (number, listed) in &seen {
-            let open = listed["state"].as_str() == Some("open");
-            let closed_at = parse_time(&listed["closed_at"]).or(parse_time(&listed["updated_at"]));
+            let open = listed.state == "open";
+            let closed_at = parse_time(listed.closed_at.as_deref())
+                .or(parse_time(listed.updated_at.as_deref()));
             if !open && closed_at.is_some_and(|at| at < cutoff) {
                 continue;
             }
@@ -168,7 +167,7 @@ impl Engine {
                 .refresh_pull(&github, repo, listed, before, last_merge)
                 .await
             {
-                if GithubError::rate_limit(&error).is_some() {
+                if HubError::rate_limit(&error).is_some() {
                     return Err(error);
                 }
                 tracing::warn!(repo = %full, number, "pull request sync: {error:#}");
@@ -192,13 +191,13 @@ impl Engine {
                 }
                 // Only GitHub saying it is gone removes it; an outage, a
                 // timeout or a rate limit keeps the row for the next round.
-                Err(error) if GithubError::is_gone(&error) => {
+                Err(error) if HubError::is_gone(&error) => {
                     PullRequestService::new(&self.db)
                         .delete(repo.id, *number)
                         .await?;
                 }
                 Err(error) => {
-                    if GithubError::rate_limit(&error).is_some() {
+                    if HubError::rate_limit(&error).is_some() {
                         return Err(error);
                     }
                     tracing::warn!(repo = %full, number, "pull request sync: {error:#}");
@@ -220,13 +219,13 @@ impl Engine {
         &self,
         github: &Github,
         repo: &LinkedRepo,
-        listed: &Value,
+        listed: &HubPull,
         before: Option<&CachedPull>,
         last_merge: Option<DateTime<Utc>>,
     ) -> Result<()> {
-        let number = listed["number"].as_i64().unwrap_or_default();
-        let open = listed["state"].as_str() == Some("open");
-        let updated = parse_time(&listed["updated_at"]);
+        let number = listed.number;
+        let open = listed.state == "open";
+        let updated = parse_time(listed.updated_at.as_deref());
         let changed = before.is_none_or(|row| Some(row.updated_at) != updated);
         let recheck =
             |at: DateTime<Utc>| Utc::now() - at > chrono::Duration::minutes(CI_RECHECK_MINUTES);
@@ -238,7 +237,7 @@ impl Engine {
         // request merged since. GitHub's merge times are whole seconds, so a
         // merge in the same second as the check counts as after it.
         let conflicts_due = open
-            && !is_merged(listed)
+            && !listed.merged
             && (changed
                 || before.is_none_or(|row| {
                     row.mergeable.is_none()
@@ -254,24 +253,24 @@ impl Engine {
         // The listing has no line counts nor the conflict check; the pull
         // request itself has both. One read serves both, and a payload that
         // is already the pull request itself is not read again.
-        let whole = listed.get("mergeable").is_some();
-        let pull = if !whole && ((changed && listed["additions"].is_null()) || conflicts_due) {
+        let whole = listed.conflicts != ConflictCheck::NotAsked;
+        let pull = if !whole && ((changed && listed.additions.is_none()) || conflicts_due) {
             github.pull(&repo.owner, &repo.name, number).await?
         } else {
             listed.clone()
         };
-        let mergeable = pull.get("mergeable").map(MergeableState::from_github);
+        let mergeable = MergeableState::from_hub(pull.conflicts);
         let behind_by = if conflicts_due {
             self.read_behind_by(github, repo, &pull).await?
         } else {
             None
         };
 
-        let head = pull["head"]["sha"].as_str().unwrap_or_default();
+        let head = pull.head_sha.as_str();
         // Reviews do not always move `updated_at`, so they are read again on
         // the same clock as CI, not only when the listing says it changed.
         let stale = before.is_none_or(|row| row.ci_checked_at.is_none_or(recheck));
-        let review: Review = if !open || is_merged(&pull) || pull["draft"].as_bool() == Some(true) {
+        let review: Review = if !open || pull.merged || pull.draft {
             review_state(&pull, &[]).into()
         } else if changed || stale {
             let reviews = github.reviews(&repo.owner, &repo.name, number).await?;
@@ -316,30 +315,18 @@ impl Engine {
     pub(super) async fn store_pull(
         &self,
         repo: &LinkedRepo,
-        pull: &Value,
+        pull: &HubPull,
         review: impl Into<Review>,
         asked: AskedNow,
         before: Option<&CachedPull>,
     ) -> Result<()> {
         let (ci, mergeable) = (asked.ci, asked.mergeable);
-        let number = pull["number"]
-            .as_i64()
-            .ok_or_else(|| anyhow!("GitHub sent a pull request without a number"))?;
-        let count = |key: &str, cached: Option<i64>| pull[key].as_i64().or(cached).unwrap_or(0);
+        let count = |count: Option<i64>, cached: Option<i64>| count.or(cached).unwrap_or(0);
         let review: Review = review.into();
         let changes_requested = review
             .changes_requested
             .or(before.map(|row| row.changes_requested))
             .unwrap_or(0);
-        let requested: Vec<String> = pull["requested_reviewers"]
-            .as_array()
-            .map(|users| {
-                users
-                    .iter()
-                    .filter_map(|user| user["login"].as_str().map(str::to_string))
-                    .collect()
-            })
-            .unwrap_or_default();
         let now = db::now_rfc3339();
         let ci_state = ci
             .or_else(|| before.map(|row| CiState::parse(&row.ci_state)))
@@ -353,8 +340,8 @@ impl Engine {
             mergeable,
             Some(MergeableState::Clean | MergeableState::Conflicting)
         );
-        let open = pull["state"].as_str() == Some("open") && !is_merged(pull);
-        let head = pull["head"]["sha"].as_str().unwrap_or_default();
+        let open = pull.state == "open" && !pull.merged;
+        let head = pull.head_sha.as_str();
         let behind_by = asked.behind_by_to_store(open, head, before);
         let (mergeable, mergeable_checked_at) = if !open {
             (None, None)
@@ -367,25 +354,29 @@ impl Engine {
             )
         };
         let repo_name = repo.full_name();
-        let requested = serde_json::to_string(&requested)?;
+        let requested = serde_json::to_string(&pull.requested_reviewers)?;
         PullRequestService::new(&self.db)
             .store(PullRecord {
                 repo_id: repo.id,
-                number,
+                number: pull.number,
                 repo_name: &repo_name,
-                title: pull["title"].as_str().unwrap_or_default(),
-                url: pull["html_url"].as_str().unwrap_or_default(),
-                state: pull["state"].as_str().unwrap_or("open"),
-                draft: pull["draft"].as_bool().unwrap_or(false),
-                merged: is_merged(pull),
-                author_login: pull["user"]["login"].as_str().unwrap_or_default(),
-                author_avatar_url: non_empty(&pull["user"]["avatar_url"]),
-                head_ref: pull["head"]["ref"].as_str().unwrap_or_default(),
+                title: &pull.title,
+                url: &pull.url,
+                state: if pull.state.is_empty() {
+                    "open"
+                } else {
+                    &pull.state
+                },
+                draft: pull.draft,
+                merged: pull.merged,
+                author_login: &pull.author.login,
+                author_avatar_url: pull.author.avatar_url.clone(),
+                head_ref: &pull.head_ref,
                 head_sha: head,
-                base_ref: pull["base"]["ref"].as_str().unwrap_or_default(),
-                additions: count("additions", before.map(|row| row.additions)),
-                deletions: count("deletions", before.map(|row| row.deletions)),
-                changed_files: count("changed_files", before.map(|row| row.changed_files)),
+                base_ref: &pull.base_ref,
+                additions: count(pull.additions, before.map(|row| row.additions)),
+                deletions: count(pull.deletions, before.map(|row| row.deletions)),
+                changed_files: count(pull.changed_files, before.map(|row| row.changed_files)),
                 review_state: review.state.as_str(),
                 changes_requested,
                 requested_reviewers: &requested,
@@ -395,10 +386,10 @@ impl Engine {
                 mergeable_checked_at,
                 conflicts_answered,
                 behind_by,
-                created_at: timestamp(&pull["created_at"]).unwrap_or_else(|| now.clone()),
-                updated_at: timestamp(&pull["updated_at"]).unwrap_or_else(|| now.clone()),
-                merged_at: timestamp(&pull["merged_at"]),
-                closed_at: timestamp(&pull["closed_at"]),
+                created_at: timestamp(pull.created_at.as_deref()).unwrap_or_else(|| now.clone()),
+                updated_at: timestamp(pull.updated_at.as_deref()).unwrap_or_else(|| now.clone()),
+                merged_at: timestamp(pull.merged_at.as_deref()),
+                closed_at: timestamp(pull.closed_at.as_deref()),
             })
             .await
     }

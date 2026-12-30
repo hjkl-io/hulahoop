@@ -5,7 +5,7 @@
 
 use crate::db;
 use crate::engine::Engine;
-use crate::github::MergeState;
+use crate::hub::MergeState;
 use crate::services::issues::MissedMerge;
 use crate::services::IssueService;
 use anyhow::Result;

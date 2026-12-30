@@ -7,7 +7,8 @@
 use super::detail::Fresh;
 use super::{CiState, LinkedRepo, MergeableState, PullRequest, NO_TOKEN_REASON};
 use crate::engine::Engine;
-use crate::github::{Github, GithubError};
+use crate::github::Github;
+use crate::hub::{HubError, HubPull};
 use crate::model::Issue;
 use crate::services::pull_requests::CachedPull;
 use crate::services::{IssueService, PullRequestService, RunService, RunnerJobService};
@@ -67,30 +68,15 @@ pub(super) fn offered(
     )
 }
 
-/// GitHub's own reason for a refusal. It follows the wording of
-/// `Github::send`, whose message is "GitHub refused <call> (<status>):
-/// <reason>"; an error without a status is given whole.
-pub(crate) fn github_said(error: &Error) -> String {
-    match GithubError::of(error) {
-        Some(github) if github.status.is_some() => match github.message.split_once("): ") {
-            Some((_, reason)) => reason.to_string(),
-            None => github.message.clone(),
-        },
-        _ => format!("{error:#}"),
-    }
-}
-
 /// A refusal GitHub gives when the token may not run Actions; a rate limit is
 /// not one.
 fn lacks_permission(error: &Error) -> bool {
-    matches!(
-        GithubError::of(error).and_then(|e| e.status),
-        Some(403 | 404)
-    ) && GithubError::rate_limit(error).is_none()
+    matches!(HubError::of(error).and_then(|e| e.status), Some(403 | 404))
+        && HubError::rate_limit(error).is_none()
 }
 
 fn rerun_refused(repo: &LinkedRepo, number: i64, error: &Error) -> Error {
-    let said = github_said(error);
+    let said = HubError::said(error);
     if lacks_permission(error) {
         return anyhow!(
             "Your GitHub token may not re-run checks in {}. A fine-grained token needs the repository permission \"Actions: Read and write\"; a classic token needs the \"repo\" scope. Change the token on GitHub, then press again. GitHub said: {said}",
@@ -110,7 +96,7 @@ fn update_refused(pull: &PullRequest, error: &Error) -> Error {
         "GitHub refused to update #{} from {}: {}{conflict}",
         pull.number,
         pull.base_ref,
-        github_said(error)
+        HubError::said(error)
     )
 }
 
@@ -152,19 +138,18 @@ impl Engine {
         &self,
         github: &Github,
         repo: &LinkedRepo,
-        pull: &Value,
+        pull: &HubPull,
     ) -> Result<Option<i64>> {
-        let base = pull["base"]["ref"].as_str().unwrap_or_default();
-        let head = pull["head"]["sha"].as_str().unwrap_or_default();
+        let (base, head) = (pull.base_ref.as_str(), pull.head_sha.as_str());
         if base.is_empty() || head.is_empty() {
             return Ok(None);
         }
         match github.behind_by(&repo.owner, &repo.name, base, head).await {
             Ok(behind) => Ok(behind),
-            Err(error) if GithubError::rate_limit(&error).is_some() => Err(error),
+            Err(error) if HubError::rate_limit(&error).is_some() => Err(error),
             Err(error) => {
-                let number = pull["number"].as_i64();
-                tracing::warn!(repo = %repo.full_name(), ?number, "could not compare with the base branch: {error:#}");
+                let number = pull.number;
+                tracing::warn!(repo = %repo.full_name(), number, "could not compare with the base branch: {error:#}");
                 Ok(None)
             }
         }
@@ -333,10 +318,11 @@ impl Engine {
         number: i64,
         head: &str,
         wait: Duration,
-    ) -> Result<Option<Value>> {
+    ) -> Result<Option<HubPull>> {
         for read in 1..=HEAD_READS {
             let pull = github.pull(&repo.owner, &repo.name, number).await?;
-            if pull["head"]["sha"].as_str().is_some_and(|sha| sha != head) {
+            // A pull request without a head sha has not moved anywhere.
+            if !pull.head_sha.is_empty() && pull.head_sha != head {
                 return Ok(Some(pull));
             }
             if read < HEAD_READS {
@@ -349,11 +335,18 @@ impl Engine {
     /// Stores the head the update made: up to date with its base, CI
     /// starting on it when the old head had CI, and GitHub's conflict check
     /// of the new one.
-    async fn store_moved_head(&self, repo: &LinkedRepo, pull: &Value, fresh: &Fresh) -> Result<()> {
+    async fn store_moved_head(
+        &self,
+        repo: &LinkedRepo,
+        pull: &HubPull,
+        fresh: &Fresh,
+    ) -> Result<()> {
         let had_ci = fresh.pull_request.ci_state != CiState::None;
         let asked = AskedNow {
             ci: had_ci.then_some(CiState::Running),
-            mergeable: Some(MergeableState::from_github(&pull["mergeable"])),
+            mergeable: Some(
+                MergeableState::from_hub(pull.conflicts).unwrap_or(MergeableState::Unknown),
+            ),
             behind_by: Some(0),
         };
         let before = PullRequestService::new(&self.db)

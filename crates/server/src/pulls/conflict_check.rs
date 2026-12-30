@@ -8,12 +8,11 @@
 
 use super::{LinkedRepo, MergeableState};
 use crate::engine::Engine;
-use crate::github::GithubError;
+use crate::hub::{HubError, HubPull};
 use crate::services::pull_requests::CachedPull;
 use crate::services::PullRequestService;
 use anyhow::Result;
 use chrono::{DateTime, Duration as Span, Utc};
-use serde_json::Value;
 use std::collections::hash_map::Entry;
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -140,10 +139,10 @@ impl Engine {
                 async move { github.pull(&owner, &name, number).await }
             })
             .await;
-        let pull: Value = match read {
+        let pull: HubPull = match read {
             Ok(pull) => pull,
             Err(error) => {
-                if let Some(until) = GithubError::rate_limit(&error) {
+                if let Some(until) = HubError::rate_limit(&error) {
                     return Ok(Asked::RateLimited(until));
                 }
                 tracing::warn!(repo = %repo.full_name(), number, "conflict check: {error:#}");
@@ -153,11 +152,11 @@ impl Engine {
                 return Ok(Asked::Answered);
             }
         };
-        if pull["state"].as_str() != Some("open") || pull["merged"].as_bool() == Some(true) {
+        if pull.state != "open" || pull.merged {
             pulls.close_conflict_check(repo.id, number).await?;
             return Ok(Asked::Gone);
         }
-        let answer = MergeableState::from_github(&pull["mergeable"]).as_db();
+        let answer = MergeableState::from_hub(pull.conflicts).and_then(MergeableState::as_db);
         pulls
             .answer_conflict_check(repo.id, number, answer, now)
             .await?;
