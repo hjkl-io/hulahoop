@@ -3,6 +3,7 @@ import { loadMe, savedRemote, type Workspace } from "../api";
 import { Group, GroupNote, GroupRow } from "../components/GroupList";
 import Icon from "../Icon";
 import LumiNotes from "../components/LumiNotes";
+import PushStatus from "../components/PushStatus";
 import Switch from "../components/Switch";
 import PageHeader from "../PageHeader";
 import { hasDesktopShell, isMobileShell } from "../shell";
@@ -132,6 +133,7 @@ function TabletSettings({ workspace, onSignOut }: Omit<Props, "onChanged">) {
         <ApiTokens />
         <LumiNotes workspaceId={workspace.id} grouped />
         <ThemeGroups />
+        <PushStatus />
         <Sounds />
         {remote ? <Account url={remote.url} onSignOut={onSignOut} /> : null}
       </div>
@@ -171,6 +173,7 @@ function PhoneSettingsDialog({ workspace, onChanged, onSignOut }: Props) {
         <div className="settings-content">
           <LumiNotes workspaceId={workspace.id} grouped />
           <ThemeGroups />
+          <PushStatus />
           <Sounds />
           <Group title="Workspace">
             <GroupRow title={workspace.name} sub={workspaceFacts(workspace)} trail={<Icon name="chevron" />} onClick={() => setSheet(true)} />

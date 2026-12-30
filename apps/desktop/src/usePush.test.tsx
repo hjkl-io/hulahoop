@@ -20,7 +20,8 @@ vi.mock("./api", async (importOriginal) => ({ ...(await importOriginal<typeof im
 const lookup = vi.hoisted(() => ({ loadIssueStatus: vi.fn() }));
 vi.mock("./issueStatus", () => lookup);
 
-import { PUSH_ASKED_KEY, type TapTarget } from "./push";
+import { PUSH_ASKED_KEY, TOKEN_WAIT_MS, type TapTarget } from "./push";
+import { pushState, resetPushState, wantPush } from "./pushState";
 import { loadShell } from "./shell";
 import { setSoundsOn } from "./sounds";
 import { usePush } from "./usePush";
@@ -75,6 +76,7 @@ function mount(initial: Partial<Props> = {}) {
 
 beforeEach(async () => {
   localStorage.clear();
+  resetPushState();
   tapListener = null;
   api.connect.mockResolvedValue({ ...SERVER, dataDir: "", label: "server.example" });
   api.savedRemote.mockReturnValue(SERVER);
@@ -200,6 +202,107 @@ describe("usePush: registering the device", () => {
     await settle();
     expect(puts()).toHaveLength(2);
     expect(result.current.openId).toBeNull();
+  });
+});
+
+describe("usePush: what Settings is told", () => {
+  it("says never asked while nothing runs, and refused once the person said no", async () => {
+    const { rerender, props } = mount({ issues: idle });
+    await settle();
+    expect(pushState()).toEqual({ kind: "not_asked" });
+    rerender({ ...props, issues: running });
+    await settle();
+    expect(pushState()).toEqual({ kind: "refused" });
+  });
+
+  it("says on once the server accepted the device, and again for an unchanged body", async () => {
+    plugin.isPermissionGranted.mockResolvedValue(true);
+    const { rerender, props } = mount();
+    await settle();
+    expect(pushState()).toEqual({ kind: "on" });
+    rerender({ ...props, issues: running });
+    await settle();
+    expect(puts()).toHaveLength(1);
+    expect(pushState()).toEqual({ kind: "on" });
+  });
+
+  it("gives the plugin's own reason when it hands over no token", async () => {
+    plugin.isPermissionGranted.mockResolvedValue(true);
+    plugin.registerForPushNotifications.mockRejectedValue("Timeout waiting for device token");
+    mount();
+    await settle();
+    expect(pushState()).toEqual({ kind: "failed", reason: "Timeout waiting for device token" });
+    expect(puts()).toEqual([]);
+  });
+
+  it("gives the server's status when it refuses, and says so when it cannot be reached", async () => {
+    plugin.isPermissionGranted.mockResolvedValue(true);
+    fetchMock.mockResolvedValueOnce(new Response("no", { status: 403 }));
+    const { rerender, props } = mount();
+    await settle();
+    expect(pushState()).toEqual({ kind: "failed", reason: "the server answered 403" });
+    fetchMock.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+    rerender({ ...props, workspaceId: "w2" });
+    await settle();
+    expect(pushState()).toEqual({ kind: "failed", reason: "the server could not be reached (Failed to fetch)" });
+  });
+
+  it("fails when a device with permission never answers", async () => {
+    vi.useFakeTimers();
+    try {
+      plugin.isPermissionGranted.mockResolvedValue(true);
+      plugin.registerForPushNotifications.mockReturnValue(new Promise(() => undefined));
+      mount();
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(TOKEN_WAIT_MS + 1);
+      });
+      expect(pushState()).toEqual({ kind: "failed", reason: "no device token after 20 seconds" });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
+describe("usePush: asked for in Settings", () => {
+  it("asks with nothing running, and registers once allowed", async () => {
+    let allowed = false;
+    plugin.isPermissionGranted.mockImplementation(async () => allowed);
+    plugin.registerForPushNotifications.mockImplementation(async () => {
+      allowed = true;
+      return "abc123";
+    });
+    mount({ issues: idle });
+    await settle();
+    expect(plugin.registerForPushNotifications).not.toHaveBeenCalled();
+    act(() => wantPush());
+    await settle();
+    expect(plugin.registerForPushNotifications).toHaveBeenCalledTimes(1);
+    expect(puts()).toHaveLength(1);
+    expect(pushState()).toEqual({ kind: "on" });
+  });
+
+  it("tries again after a failure, and sends the device when the server takes it", async () => {
+    plugin.isPermissionGranted.mockResolvedValue(true);
+    fetchMock.mockResolvedValueOnce(new Response("no", { status: 500 }));
+    mount();
+    await settle();
+    expect(pushState().kind).toBe("failed");
+    act(() => wantPush());
+    await settle();
+    expect(puts()).toHaveLength(2);
+    expect(pushState()).toEqual({ kind: "on" });
+  });
+
+  it("asks only on the press: a later change after a refusal does not ask again", async () => {
+    const { rerender, props } = mount({ issues: idle });
+    await settle();
+    act(() => wantPush());
+    await settle();
+    expect(plugin.registerForPushNotifications).toHaveBeenCalledTimes(1);
+    expect(pushState()).toEqual({ kind: "refused" });
+    rerender({ ...props, issues: running });
+    await settle();
+    expect(plugin.registerForPushNotifications).toHaveBeenCalledTimes(1);
   });
 });
 
