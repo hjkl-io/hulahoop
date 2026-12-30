@@ -7,6 +7,7 @@ use serde_json::Value;
 use std::path::PathBuf;
 use std::process::Child;
 use std::process::Command;
+use std::process::Stdio;
 use std::sync::Once;
 use std::thread;
 use std::time::{Duration, Instant};
@@ -276,6 +277,7 @@ pub(super) fn already_running(path: &path::Path) -> Option<(String, i64, i64)> {
     let port = value.get("port")?.as_i64()?;
     let alive = Command::new("kill")
         .args(["-0", &pid.to_string()])
+        .stderr(Stdio::null())
         .status()
         .map(|status| status.success())
         .unwrap_or(false);
