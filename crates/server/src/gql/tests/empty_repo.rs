@@ -164,12 +164,12 @@ async fn a_github_repository_has_its_full_name() {
     let github = w
         .link(
             "hulahoop-web",
-            "https://github.com/theskilllab/hulahoop-web.git",
+            "https://github.com/hjkl-io/hulahoop-web.git",
             None,
         )
         .await;
     let local = w.link("api", "/srv/api", None).await;
-    assert_eq!(w.read(github).await["fullName"], "theskilllab/hulahoop-web");
+    assert_eq!(w.read(github).await["fullName"], "hjkl-io/hulahoop-web");
     assert!(w.read(local).await["fullName"].is_null());
 }
 

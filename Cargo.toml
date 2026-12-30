@@ -19,7 +19,7 @@ exclude = ["apps/desktop/src-tauri"]
 version = "0.1.0"
 edition = "2021"
 license = "MIT"
-repository = "https://github.com/theskilllab/hulahoop"
+repository = "https://github.com/hjkl-io/hulahoop"
 
 # Full debug information made a clean `just test` need more memory than a 16 GB
 # host running other services has free, mostly while linking the test programs.

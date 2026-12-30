@@ -486,7 +486,7 @@ jobs:
           fi
 
   stable:
-    # Users who follow releases take `github:theskilllab/hulahoop/stable`; this
+    # Users who follow releases take `github:hjkl-io/hulahoop/stable`; this
     # moves that branch to each new tag.
     # A pre-release (v0.2.0-rc1, or a page ticked pre-release) must not move the
     # channel; promote says which this is. The push is forced, so `stable` must

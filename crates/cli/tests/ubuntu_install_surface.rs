@@ -65,7 +65,7 @@ fn the_ubuntu_page_carries_the_removal_block_ci_runs() {
 fn the_ubuntu_page_covers_what_a_person_needs() {
     let page = repo_file("docs/UBUNTU.md");
     for needle in [
-        "https://raw.githubusercontent.com/theskilllab/hulahoop/stable/scripts/install.sh",
+        "https://raw.githubusercontent.com/hjkl-io/hulahoop/stable/scripts/install.sh",
         "bubblewrap",
         "git",
         "curl",

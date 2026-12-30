@@ -92,7 +92,7 @@ The server speaks the Model Context Protocol at `POST <server>/mcp`.
 
 [docs/MCP.md](docs/MCP.md) is the contract. Settings and a skill for Pi,
 Claude Code and Maki are in
-[hulahoop-extensions](https://github.com/theskilllab/hulahoop-extensions).
+[hulahoop-extensions](https://github.com/hjkl-io/hulahoop-extensions).
 
 ## Requirements
 
@@ -138,7 +138,7 @@ tar -xzf hulahoop-x86_64-unknown-linux-gnu.tar.gz
 On NixOS, use the flake's module:
 
 ```nix
-inputs.hulahoop.url = "github:theskilllab/hulahoop/stable";
+inputs.hulahoop.url = "github:hjkl-io/hulahoop/stable";
 
 # in the system's modules
 hulahoop.nixosModules.default

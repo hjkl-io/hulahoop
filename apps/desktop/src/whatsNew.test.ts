@@ -22,7 +22,7 @@ type Store = typeof import("./whatsNew");
 let store: Store;
 
 const NOTES = "Faster boards.\n\n- Cards run edge to edge";
-const PAGE = "https://github.com/theskilllab/hulahoop/releases/tag/v0.1.5";
+const PAGE = "https://github.com/hjkl-io/hulahoop/releases/tag/v0.1.5";
 
 function running(version: string) {
   api.invoke.mockImplementation((command: string) => Promise.resolve(command === "app_version" ? version : null));

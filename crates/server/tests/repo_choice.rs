@@ -1022,12 +1022,12 @@ impl Fixture {
 #[tokio::test]
 async fn the_choosing_list_shows_a_github_repositorys_full_name() {
     let f = fixture().await;
-    f.on_github(f.web, "theskilllab/hulahoop-web").await;
+    f.on_github(f.web, "hjkl-io/hulahoop-web").await;
     let task = f.open_task("").await;
     let run = f.plan(task).await;
     let prompt = f.prompt(run).await;
     assert!(
-        prompt.contains("- `web` (`theskilllab/hulahoop-web`): The storefront."),
+        prompt.contains("- `web` (`hjkl-io/hulahoop-web`): The storefront."),
         "{prompt}"
     );
     assert!(prompt.contains("- `api`: The billing API."), "{prompt}");
@@ -1060,7 +1060,7 @@ async fn the_choosing_list_says_an_empty_repository_is_empty() {
 #[tokio::test]
 async fn project_repos_carry_the_full_name_and_the_empty_state() {
     let f = fixture().await;
-    f.on_github(f.web, "theskilllab/hulahoop-web").await;
+    f.on_github(f.web, "hjkl-io/hulahoop-web").await;
     f.empty_with(f.web, Some("The storefront.")).await;
     let task = f.open_task("").await;
     let run = f.plan(task).await;
@@ -1075,7 +1075,7 @@ async fn project_repos_carry_the_full_name_and_the_empty_state() {
             .cloned()
             .unwrap_or_else(|| panic!("{name} is missing: {input}"))
     };
-    assert_eq!(named("web")["full_name"], "theskilllab/hulahoop-web");
+    assert_eq!(named("web")["full_name"], "hjkl-io/hulahoop-web");
     assert_eq!(named("web")["empty"], true);
     assert!(named("api")["full_name"].is_null(), "{input}");
     assert_eq!(named("api")["empty"], false);
@@ -1086,14 +1086,10 @@ async fn project_repos_carry_the_full_name_and_the_empty_state() {
 #[tokio::test]
 async fn choose_repository_accepts_the_full_name() {
     let f = fixture().await;
-    f.on_github(f.web, "theskilllab/hulahoop-web").await;
+    f.on_github(f.web, "hjkl-io/hulahoop-web").await;
     let task = f.open_task("").await;
     let run = f.plan(task).await;
-    for name in [
-        "theskilllab/hulahoop-web",
-        "THESKILLLAB/HULAHOOP-WEB",
-        "Web",
-    ] {
+    for name in ["hjkl-io/hulahoop-web", "HJKL-IO/HULAHOOP-WEB", "Web"] {
         let recorded = f.choose(run, name, "The site lives there.").await;
         assert_eq!(recorded["repository"], "web", "{name}: {recorded}");
     }
@@ -1103,7 +1099,7 @@ async fn choose_repository_accepts_the_full_name() {
 #[tokio::test]
 async fn a_split_entry_accepts_the_full_name() {
     let f = fixture().await;
-    f.on_github(f.web, "theskilllab/hulahoop-web").await;
+    f.on_github(f.web, "hjkl-io/hulahoop-web").await;
     let task = f.open_task("").await;
     let run = f.plan(task).await;
     let token = f.run_token(run).await;
@@ -1115,7 +1111,7 @@ async fn a_split_entry_accepts_the_full_name() {
                 "repository": "api",
                 "reason": "The work starts there.",
                 "others": [{
-                    "repository": "theskilllab/hulahoop-web",
+                    "repository": "hjkl-io/hulahoop-web",
                     "plan": "## Site\n\nShow it.\n",
                     "merge": "after",
                 }],
@@ -1130,7 +1126,7 @@ async fn a_split_entry_accepts_the_full_name() {
 #[tokio::test]
 async fn propose_split_accepts_the_full_name() {
     let f = fixture().await;
-    f.on_github(f.web, "theskilllab/hulahoop-web").await;
+    f.on_github(f.web, "hjkl-io/hulahoop-web").await;
     let task = f.open_task("").await;
     let run = f.plan(task).await;
     let token = f.run_token(run).await;
@@ -1141,7 +1137,7 @@ async fn propose_split_accepts_the_full_name() {
             "reason": "The parts ship apart.",
             "sub_tasks": [
                 {"title": "The API", "plan": "## API\n\nServe it.\n", "repository": "api"},
-                {"title": "The site", "plan": "## Site\n\nShow it.\n", "repository": "theskilllab/hulahoop-web"},
+                {"title": "The site", "plan": "## Site\n\nShow it.\n", "repository": "hjkl-io/hulahoop-web"},
             ],
         }),
     )
@@ -1155,7 +1151,7 @@ async fn propose_split_accepts_the_full_name() {
 #[tokio::test]
 async fn list_projects_lists_each_projects_repositories() {
     let f = fixture().await;
-    f.on_github(f.web, "theskilllab/hulahoop-web").await;
+    f.on_github(f.web, "hjkl-io/hulahoop-web").await;
     f.empty_with(f.web, Some("The storefront.")).await;
     let person = f.person_token().await;
     assert!(
@@ -1184,7 +1180,7 @@ async fn list_projects_lists_each_projects_repositories() {
     };
     assert_eq!(
         named("web"),
-        json!({"id": f.web, "name": "web", "full_name": "theskilllab/hulahoop-web", "base": "trunk", "empty": true, "problem": null})
+        json!({"id": f.web, "name": "web", "full_name": "hjkl-io/hulahoop-web", "base": "trunk", "empty": true, "problem": null})
     );
     assert_eq!(
         named("api"),

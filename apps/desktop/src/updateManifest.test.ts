@@ -37,7 +37,7 @@ const ONE = Uint8Array.from([1, 2, 3, 4, 5, 6, 7, 8]);
 const OTHER = Uint8Array.from([8, 7, 6, 5, 4, 3, 2, 1]);
 
 const NEEDS = { query: { issues: { fields: { id: {} } } }, mutation: {}, subscription: {} };
-const URL_ = "https://github.com/theskilllab/hulahoop/releases/download/v0.3.0/Hulahoop_0.3.0_aarch64.app.tar.gz";
+const URL_ = "https://github.com/hjkl-io/hulahoop/releases/download/v0.3.0/Hulahoop_0.3.0_aarch64.app.tar.gz";
 const DATE = new Date("2026-12-05T10:00:00Z");
 
 describe("manifest", () => {

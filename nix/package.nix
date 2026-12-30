@@ -35,7 +35,7 @@ rustPlatform.buildRustPackage {
 
   meta = {
     description = "The acceptance loop for coding agents (server, runner, cli)";
-    homepage = "https://github.com/theskilllab/hulahoop";
+    homepage = "https://github.com/hjkl-io/hulahoop";
     license = lib.licenses.mit;
     mainProgram = "hulahoop";
     platforms = [ "x86_64-linux" "aarch64-linux" "aarch64-darwin" ];

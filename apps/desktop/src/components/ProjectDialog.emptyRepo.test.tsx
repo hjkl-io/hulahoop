@@ -63,13 +63,13 @@ const saved = (overrides: Record<string, unknown>): Repo =>
 const project = (repos: Repo[]): Project => ({ id: "p1", name: "Billing", prefix: "BIL", color: "#2f7ad8", repos });
 
 const site: GithubRepo = {
-  fullName: "theskilllab/hulahoop-web",
+  fullName: "hjkl-io/hulahoop-web",
   name: "hulahoop-web",
-  owner: "theskilllab",
+  owner: "hjkl-io",
   private: false,
   archived: false,
   defaultBranch: "main",
-  cloneUrl: "https://github.com/theskilllab/hulahoop-web.git",
+  cloneUrl: "https://github.com/hjkl-io/hulahoop-web.git",
 } as GithubRepo;
 
 function setup(shown: Project) {
@@ -108,7 +108,7 @@ describe("an empty repository in the link dialog", () => {
     repoState.githubRepoEmpty.mockResolvedValue(true);
     setup(project([]));
     await linkSite();
-    expect(repoState.githubRepoEmpty).toHaveBeenCalledWith("theskilllab/hulahoop-web");
+    expect(repoState.githubRepoEmpty).toHaveBeenCalledWith("hjkl-io/hulahoop-web");
     await waitFor(() => expect(shownText()).toContain(EMPTY_LINE("main")));
   });
 

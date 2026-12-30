@@ -40,7 +40,7 @@ beforeAll(() => {
 
 const INSTALLED = "Boards that breathe.\n\n- Cards run edge to edge";
 const NEWER = "Even newer things.\n\n- Something else";
-const PAGE = "https://github.com/theskilllab/hulahoop/releases/tag/v0.1.5";
+const PAGE = "https://github.com/hjkl-io/hulahoop/releases/tag/v0.1.5";
 
 function saved(version: string, notes: string) {
   localStorage.setItem("hulahoop.releaseNotes", JSON.stringify({ version, notes }));

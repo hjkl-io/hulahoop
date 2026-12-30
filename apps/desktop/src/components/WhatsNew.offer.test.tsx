@@ -199,7 +199,7 @@ describe("the dialog before the update", () => {
     await mount();
     openFromBanner();
     const link = within(dialog()).getByRole("link", { name: "Full release notes" });
-    expect(link.getAttribute("href")).toBe("https://github.com/theskilllab/hulahoop/releases/tag/v0.1.5");
+    expect(link.getAttribute("href")).toBe("https://github.com/hjkl-io/hulahoop/releases/tag/v0.1.5");
     expect(link.getAttribute("target")).toBe("_blank");
   });
 });

@@ -153,7 +153,7 @@ The sandbox leaves the network open, so a sandboxed agent reaches the address.
 For a Pi or Claude Code run the runner also hands the harness the settings
 that name the endpoint and the `hulahoop` skill, which says when to use which
 tool. The skill is `crates/server/skills/hulahoop.md`, a word-for-word copy of
-`skills/hulahoop/SKILL.md` in `theskilllab/hulahoop-extensions`, sent to the
+`skills/hulahoop/SKILL.md` in `hjkl-io/hulahoop-extensions`, sent to the
 runner in the claim envelope as `tools_skill` (never in `input.json`). The
 runner writes, owner-only, into the run home:
 

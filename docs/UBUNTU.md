@@ -72,7 +72,7 @@ Nothing has to be added to the repository you work on, not even a line in its
 Run this as yourself, not as root:
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/theskilllab/hulahoop/stable/scripts/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/hjkl-io/hulahoop/stable/scripts/install.sh | bash
 ```
 
 The script downloads the release for your machine (x86_64 or arm64), checks it
