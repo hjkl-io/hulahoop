@@ -190,9 +190,15 @@ jobs:
           for bin in "$APP"/Contents/MacOS/*; do
             echo "dependencies of $bin"
             otool -L "$bin"
-            ! otool -L "$bin" | grep -q "/nix/store/"
+            if otool -L "$bin" | grep -q "/nix/store/"; then
+              echo "$bin links /nix/store" >&2
+              exit 1
+            fi
           done
-          ! otool -l "$APP"/Contents/MacOS/hulahoop-desktop | grep -A2 LC_RPATH | grep -q "/nix/store/"
+          if otool -l "$APP"/Contents/MacOS/hulahoop-desktop | grep -A2 LC_RPATH | grep -q "/nix/store/"; then
+            echo "hulahoop-desktop has an rpath in /nix/store" >&2
+            exit 1
+          fi
       - name: put the signing certificate in a keychain
         if: env.SIGNED == 'true'
         env:
@@ -353,7 +359,10 @@ jobs:
           server=$!
           for _ in $(seq 1 50); do curl -sf http://127.0.0.1:5199/health && break; sleep 0.2; done
           kill "$server"
-          ! ldd /tmp/pack/hulahoop | grep -q '/nix/store/'
+          if ldd /tmp/pack/hulahoop | grep -q '/nix/store/'; then
+            echo "the binary links /nix/store" >&2
+            exit 1
+          fi
       - name: the checksum of the file, on the machine that built it
         run: (cd dist && sha256sum -- "hulahoop-${{ matrix.target }}.tar.gz") > "sums-${{ matrix.target }}.txt"
       - name: add the file to the page

@@ -226,7 +226,10 @@ jobs:
           bash scripts/headless.sh
           mkdir -p /tmp/pack
           tar -xzf dist/hulahoop-x86_64-unknown-linux-gnu.tar.gz -C /tmp/pack
-          ! ldd /tmp/pack/hulahoop | grep -q '/nix/store/'
+          if ldd /tmp/pack/hulahoop | grep -q '/nix/store/'; then
+            echo "the binary links /nix/store" >&2
+            exit 1
+          fi
           /tmp/pack/tools/jj --version
           (cd dist && sha256sum *.tar.gz > SHA256SUMS)
       # A newer release for `hulahoop update` to install: stamped 9.9.9 and
