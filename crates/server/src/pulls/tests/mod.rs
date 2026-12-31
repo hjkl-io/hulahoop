@@ -40,6 +40,7 @@ mod ci_state;
 mod conflict_check;
 mod conflicts_from_hub;
 pub(crate) mod fake_upkeep;
+mod feedback_checks;
 mod rate_limit_text;
 mod rerun_wait;
 mod upkeep;
@@ -67,6 +68,8 @@ pub(crate) struct Fake {
     asked_again: Vec<(i64, Value)>,
     /// Annotations by check run id.
     annotations: HashMap<i64, Vec<Value>>,
+    /// Annotations answer with a server error.
+    annotations_broken: bool,
     /// GraphQL review threads, as GitHub returns them.
     threads: Vec<Value>,
     /// GraphQL answers with a server error.
@@ -398,6 +401,9 @@ async fn annotations(
     UrlPath((_, _, id)): UrlPath<(String, String, i64)>,
 ) -> Reply {
     let fake = fake.lock().unwrap();
+    if fake.annotations_broken {
+        return refused(StatusCode::INTERNAL_SERVER_ERROR, "Server Error");
+    }
     let list = fake.annotations.get(&id).cloned().unwrap_or_default();
     (StatusCode::OK, Json(json!(list)))
 }

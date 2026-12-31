@@ -2,13 +2,14 @@
 //! watch has the same test (`exec/github/checks/tests`); the two must agree.
 
 use super::*;
+use crate::github::read::ci_state;
 use serde_json::json;
 
 fn one_completed(conclusion: &str) -> CiState {
-    ci_state(
+    CiState::from(ci_state(
         &[json!({"status": "completed", "conclusion": conclusion})],
         &Value::Null,
-    )
+    ))
 }
 
 #[test]
