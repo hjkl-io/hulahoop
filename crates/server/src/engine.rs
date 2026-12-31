@@ -193,7 +193,8 @@ pub struct Engine {
     /// OAuth sign-ins in progress, by id.
     pub signins: Registry,
     /// One lock per stored connector row, held while a login about to expire
-    /// is refreshed, so two claims never spend the same refresh token.
+    /// of an entry with `renewed_at_claim` is refreshed, so two claims never
+    /// spend the same refresh token.
     refresh_locks: Mutex<HashMap<Uuid, Arc<sync::Mutex<()>>>>,
     /// The capacity a runner sent with its last claim, for the Tasks page.
     pub(crate) runner_capacity: Mutex<Option<Report>>,
@@ -221,8 +222,9 @@ pub struct Engine {
     pub(crate) push: push::State,
 }
 
-/// A stored OAuth login closer than this to expiring is refreshed before a run
-/// is handed it, so the harness never refreshes a token another run shares.
+/// A stored OAuth login of an entry with `renewed_at_claim`, closer than this to
+/// expiring, is refreshed before a run is handed it, so the harness never
+/// refreshes a token another run shares.
 const REFRESH_AHEAD_MS: i64 = 30 * 60 * 1000;
 /// How long a central refresh may take before the run goes ahead without it.
 const REFRESH_TIMEOUT: time::Duration = Duration::from_secs(60);
