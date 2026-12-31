@@ -10,8 +10,7 @@ use super::{
     PullRequestDetail,
 };
 use crate::engine::Engine;
-use crate::github::Github;
-use crate::hub::{HubChecks, HubFile, HubLineComment, HubPull, HubReview};
+use crate::hub::{Hub, HubChecks, HubFile, HubLineComment, HubPull, HubReview};
 use crate::services::{IssueService, PullRequestService, RunService};
 
 impl Engine {
@@ -27,12 +26,12 @@ impl Engine {
         let Some(repo) = self.linked_repo(repo_id).await? else {
             return Ok(None);
         };
-        let login = self.token_row().await?.map(|row| row.login);
+        let login = self.token_row(&repo.hub).await?.map(|row| row.login);
         let read = self
-            .read_github(&repo, |github| {
+            .read_hub(&repo, |hub| {
                 let (repo, login) = (repo.clone(), login.clone());
                 async move {
-                    self.read_detail(&github, &repo, number, login.as_deref())
+                    self.read_detail(hub.as_ref(), &repo, number, login.as_deref())
                         .await
                 }
             })
@@ -48,16 +47,16 @@ impl Engine {
     /// pull request with its gate, its files and its line comments.
     pub(super) async fn read_detail(
         &self,
-        github: &Github,
+        hub: &dyn Hub,
         repo: &LinkedRepo,
         number: i64,
         login: Option<&str>,
     ) -> Result<DetailRead> {
         let (o, r) = (repo.owner.as_str(), repo.name.as_str());
         let (fresh, files, comments) = futures::try_join!(
-            self.fresh_pull(github, repo, number, login),
-            github.pull_files(o, r, number),
-            github.review_comments(o, r, number),
+            self.fresh_pull(hub, repo, number, login),
+            hub.files(o, r, number),
+            hub.line_comments(o, r, number),
         )?;
         Ok(DetailRead {
             fresh,
@@ -71,31 +70,31 @@ impl Engine {
     /// task. Refreshes the cached row on the way, so the list agrees.
     pub(super) async fn fresh_pull(
         &self,
-        github: &Github,
+        hub: &dyn Hub,
         repo: &LinkedRepo,
         number: i64,
         login: Option<&str>,
     ) -> Result<Fresh> {
         let (o, r) = (repo.owner.as_str(), repo.name.as_str());
-        let pull = github.pull(o, r, number).await?;
+        let pull = hub.pull(o, r, number).await?;
         let head = pull.head_sha.clone();
         let open = pull.state == "open" && !pull.merged;
         let wait = if open {
-            Some(self.rerun_wait(github, repo, number, &head).await?)
+            Some(self.rerun_wait(hub, repo, number, &head).await?)
         } else {
             None
         };
         let behind = async {
             if open {
-                self.read_behind_by(github, repo, &pull).await
+                self.read_behind_by(hub, repo, &pull).await
             } else {
                 Ok(None)
             }
         };
         let (reviews, checks, settings, behind_by) = futures::try_join!(
-            github.reviews(o, r, number),
-            github.checks(o, r, &head),
-            github.repo(o, r),
+            hub.reviews(o, r, number),
+            hub.checks(o, r, &head),
+            hub.repo_info(o, r),
             behind,
         )?;
         let reading = CiState::from(checks.state);

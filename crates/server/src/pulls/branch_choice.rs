@@ -41,10 +41,10 @@ impl Engine {
         let Ok(Some(repo)) = self.linked_repo(repo_id).await else {
             return false;
         };
-        let Ok(Some(github)) = self.app_github(&repo.owner, &repo.name).await else {
+        let Ok(Some(hub)) = self.app_hub(&repo).await else {
             return false;
         };
-        match github.branch_exists(&repo.owner, &repo.name, name).await {
+        match hub.branch_exists(&repo.owner, &repo.name, name).await {
             Ok(exists) => exists,
             Err(error) => {
                 tracing::debug!(repo = %repo.full_name(), name, "could not tell whether the branch exists: {error:#}");

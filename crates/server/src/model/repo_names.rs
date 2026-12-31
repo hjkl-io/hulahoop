@@ -1,13 +1,15 @@
 //! The names a repository answers to: its short name, and `owner/name` when
-//! it is on GitHub.
+//! it is on a hub.
 
 use super::Repo;
-use crate::github;
+use crate::hub::Hubs;
 
 impl Repo {
-    /// `owner/name` when the repository's url is a GitHub one.
+    /// `owner/name` when the repository's url is one of its hub's.
     pub fn full_name(&self) -> Option<String> {
-        let (owner, name) = self.remote_url.as_deref().and_then(github::split_remote)?;
+        // A row has no engine, so a kind a test registers on one is not known here.
+        let kind = Hubs::default().get(&self.hub).ok()?;
+        let (owner, name) = kind.split_remote(self.remote_url.as_deref()?)?;
         Some(format!("{owner}/{name}"))
     }
 

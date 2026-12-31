@@ -13,6 +13,7 @@ impl Engine {
         match repo.remote_url.as_deref().and_then(split_remote) {
             Some((owner, name)) => Ok(LinkedRepo {
                 id: repo.id,
+                hub: repo.hub.clone(),
                 owner,
                 name,
             }),

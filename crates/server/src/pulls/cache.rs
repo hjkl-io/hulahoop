@@ -50,12 +50,15 @@ impl SyncSignal {
     }
 }
 
+/// A repository by its hub, owner and name.
+type RepoKey = (String, String, String);
+
 /// What the server remembers about GitHub between calls: installation tokens
 /// (GitHub mints them for an hour; minting one per call burns rate limit) and
 /// when a rate limit lifts, so the sync stops asking until then.
 #[derive(Default)]
 pub struct GithubCache {
-    app_tokens: Mutex<HashMap<(String, String), (String, StdInstant)>>,
+    app_tokens: Mutex<HashMap<RepoKey, (String, StdInstant)>>,
     rate_limited_until: Mutex<Option<DateTime<Utc>>>,
     http: OnceLock<Client>,
 }
@@ -71,24 +74,24 @@ fn locked<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 }
 
 impl GithubCache {
-    /// The one HTTP client every [`Github`](crate::github::Github) shares, so
-    /// connections to GitHub are kept between requests and between actions
-    /// instead of opened again for each.
+    /// The one HTTP client every hub client shares, so connections to
+    /// GitHub are kept between requests and between actions instead of opened
+    /// again for each.
     pub(crate) fn http(&self) -> Client {
         self.http.get_or_init(http_client).clone()
     }
 
-    pub(super) fn app_token(&self, owner: &str, name: &str) -> Option<String> {
+    pub(super) fn app_token(&self, hub: &str, owner: &str, name: &str) -> Option<String> {
         let tokens = locked(&self.app_tokens);
         tokens
-            .get(&(owner.to_string(), name.to_string()))
+            .get(&(hub.to_string(), owner.to_string(), name.to_string()))
             .filter(|(_, minted)| minted.elapsed() < APP_TOKEN_TTL)
             .map(|(token, _)| token.clone())
     }
 
-    pub(super) fn keep_app_token(&self, owner: &str, name: &str, token: &str) {
+    pub(super) fn keep_app_token(&self, hub: &str, owner: &str, name: &str, token: &str) {
         locked(&self.app_tokens).insert(
-            (owner.to_string(), name.to_string()),
+            (hub.to_string(), owner.to_string(), name.to_string()),
             (token.to_string(), StdInstant::now()),
         );
     }

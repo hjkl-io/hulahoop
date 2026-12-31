@@ -65,6 +65,8 @@ impl CachedPull {
 #[derive(Debug, Clone)]
 pub(crate) struct LinkedRepo {
     pub(crate) id: Uuid,
+    /// The kind of hub it is on, as `repos.hub` names it.
+    pub(crate) hub: String,
     pub(crate) owner: String,
     pub(crate) name: String,
 }

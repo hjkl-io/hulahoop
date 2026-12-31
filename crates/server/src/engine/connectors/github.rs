@@ -3,8 +3,8 @@
 
 use crate::connectors::KIND_GITHUB_APP;
 use crate::engine::*;
-use crate::github::{TokenScope, PROVIDER};
-use crate::hub::http_client;
+use crate::github::PROVIDER;
+use crate::hub::TokenUse;
 use crate::services::{ConnectorService, RepoService};
 
 impl Engine {
@@ -59,14 +59,16 @@ impl Engine {
         Ok((Some(app.app_id.clone()), slug))
     }
 
-    /// An installation token limited to `repo` and to `scope`'s permissions, or
-    /// `None` when the repository is not on GitHub, no usable app is stored, or
-    /// GitHub would not mint it. Never the app's JWT, which reaches every
+    /// An installation token limited to `repo` and to what `to` needs, or
+    /// `None` when the repository is not on its hub, no usable app is stored, or
+    /// the hub would not mint it. Never the app's JWT, which reaches every
     /// installation.
-    pub async fn repo_token(&self, repo: &Repo, scope: &TokenScope) -> Option<String> {
-        let (owner, name) = github::split_remote(repo.remote_url.as_deref()?)?;
-        let jwt = self.github_token().await.ok().flatten()?;
-        github::installation_token_at(&http_client(), &self.github_api, &jwt, &owner, &name, scope)
+    pub async fn repo_token(&self, repo: &Repo, to: TokenUse) -> Option<String> {
+        let kind = self.hubs.get(&repo.hub).ok()?;
+        let (owner, name) = kind.split_remote(repo.remote_url.as_deref()?)?;
+        let login = kind.login(self).await.ok().flatten()?;
+        login
+            .token(&owner, &name, to)
             .await
             .map_err(|error| tracing::warn!(%error, "no repository token for this run"))
             .ok()
@@ -90,9 +92,11 @@ impl Engine {
     /// repository, no GitHub remote, no usable app, or GitHub refuses the mint;
     /// the agent then has no token and the run goes on.
     pub async fn agent_github_token(&self, repo: Option<&Repo>) -> Option<String> {
-        let (owner, name) = github::split_remote(repo?.remote_url.as_deref()?)?;
-        let jwt = self.github_token().await.ok().flatten()?;
-        match github::agent_token_at(&http_client(), &self.github_api, &jwt, &owner, &name).await {
+        let repo = repo?;
+        let kind = self.hubs.get(&repo.hub).ok()?;
+        let (owner, name) = kind.split_remote(repo.remote_url.as_deref()?)?;
+        let login = kind.login(self).await.ok().flatten()?;
+        match login.token(&owner, &name, TokenUse::Agent).await {
             Ok(token) => Some(token),
             Err(error) => {
                 tracing::warn!("no GitHub token for the agent on {owner}/{name}: {error:#}");
@@ -132,12 +136,17 @@ impl Engine {
     /// The repository's description on GitHub: `Ok(None)` when it is not on
     /// GitHub or no token can be had, an error when GitHub could not be read.
     async fn host_description(&self, repo: &Repo) -> Result<Option<String>> {
-        let Some((owner, name)) = repo.remote_url.as_deref().and_then(github::split_remote) else {
+        let Ok(kind) = self.hubs.get(&repo.hub) else {
+            return Ok(None);
+        };
+        let remote = repo.remote_url.as_deref();
+        let Some((owner, name)) = remote.and_then(|remote| kind.split_remote(remote)) else {
             return Ok(None);
         };
         let Some(token) = self.agent_github_token(Some(repo)).await else {
             return Ok(None);
         };
-        Ok(self.github(&token).repo(&owner, &name).await?.description)
+        let hub = kind.client(self, &token);
+        Ok(hub.repo_info(&owner, &name).await?.description)
     }
 }

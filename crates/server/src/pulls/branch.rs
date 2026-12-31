@@ -20,10 +20,10 @@ impl Engine {
         let Some(branch) = Some(pull.head_ref.as_str()).filter(|b| !b.is_empty()) else {
             return false;
         };
-        let Ok(Some((github, _))) = self.personal_github().await else {
+        let Ok(Some((hub, _))) = self.personal_hub(repo).await else {
             return false;
         };
-        match github.branch_exists(&repo.owner, &repo.name, branch).await {
+        match hub.branch_exists(&repo.owner, &repo.name, branch).await {
             Ok(left) => left,
             Err(error) => {
                 tracing::debug!(repo = %repo.full_name(), branch, "could not tell whether the branch is left: {error:#}");
@@ -45,11 +45,11 @@ impl Engine {
             .linked_repo(repo_id)
             .await?
             .ok_or_else(|| anyhow!("no linked GitHub repository has id {repo_id}"))?;
-        let Some((github, login)) = self.personal_github().await? else {
+        let Some((hub, login)) = self.personal_hub(&repo).await? else {
             bail!("{NO_TOKEN_REASON}");
         };
         let read = self
-            .read_detail(&github, &repo, number, Some(&login))
+            .read_detail(hub.as_ref(), &repo, number, Some(&login))
             .await?;
         let pull = &read.fresh.pull;
         if !pull.merged {
@@ -62,9 +62,7 @@ impl Engine {
         if branch.is_empty() {
             bail!("GitHub names no branch for #{number}");
         }
-        github
-            .delete_branch(&repo.owner, &repo.name, branch)
-            .await?;
+        hub.delete_branch(&repo.owner, &repo.name, branch).await?;
         self.detail_out(repo_id, number, read, Some(&login), false)
             .await
     }

@@ -1,6 +1,10 @@
 //! Hulahoop server: GraphQL for the desktop, an internal HTTP API for the
 //! runner, and the single writer for the SQLite database.
 
+// The deepest mutation, a comment that answers a question, nests its futures
+// to rustc's default limit of 128 when their layout is computed.
+#![recursion_limit = "256"]
+
 pub mod api;
 pub mod auth;
 pub mod branches;

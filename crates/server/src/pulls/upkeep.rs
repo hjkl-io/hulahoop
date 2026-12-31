@@ -7,14 +7,14 @@
 use super::detail::Fresh;
 use super::{CiState, LinkedRepo, MergeableState, PullRequest, NO_TOKEN_REASON};
 use crate::engine::Engine;
-use crate::github::Github;
-use crate::hub::{HubError, HubPull};
+use crate::hub::{Hub, HubError, HubPull};
 use crate::model::Issue;
 use crate::services::pull_requests::CachedPull;
 use crate::services::{IssueService, PullRequestService, RunService, RunnerJobService};
 use anyhow::{anyhow, bail, Error, Result};
 use chrono::Utc;
 use serde_json::{json, Value};
+use std::sync::Arc;
 use std::time::Duration;
 use tokio::time;
 use uuid::Uuid;
@@ -136,7 +136,7 @@ impl Engine {
     /// caller, as every other read does.
     pub(super) async fn read_behind_by(
         &self,
-        github: &Github,
+        hub: &dyn Hub,
         repo: &LinkedRepo,
         pull: &HubPull,
     ) -> Result<Option<i64>> {
@@ -144,7 +144,7 @@ impl Engine {
         if base.is_empty() || head.is_empty() {
             return Ok(None);
         }
-        match github.behind_by(&repo.owner, &repo.name, base, head).await {
+        match hub.behind_by(&repo.owner, &repo.name, base, head).await {
             Ok(behind) => Ok(behind),
             Err(error) if HubError::rate_limit(&error).is_some() => Err(error),
             Err(error) => {
@@ -155,24 +155,24 @@ impl Engine {
         }
     }
 
-    async fn upkeep_client(&self, repo_id: Uuid) -> Result<(LinkedRepo, Github, String)> {
+    async fn upkeep_client(&self, repo_id: Uuid) -> Result<(LinkedRepo, Arc<dyn Hub>, String)> {
         let repo = self
             .linked_repo(repo_id)
             .await?
             .ok_or_else(|| anyhow!("no linked GitHub repository has id {repo_id}"))?;
-        let Some((github, login)) = self.personal_github().await? else {
+        let Some((hub, login)) = self.personal_hub(&repo).await? else {
             bail!("{NO_TOKEN_REASON}");
         };
-        Ok((repo, github, login))
+        Ok((repo, hub, login))
     }
 
     /// Asks GitHub Actions to run the failed jobs of the newest commit again,
     /// one request per failed workflow run, stopping at the first refusal.
     /// The row reads CI as running once any was accepted.
     pub async fn rerun_failed_checks(&self, repo_id: Uuid, number: i64) -> Result<PullRequest> {
-        let (repo, github, login) = self.upkeep_client(repo_id).await?;
+        let (repo, hub, login) = self.upkeep_client(repo_id).await?;
         let fresh = self
-            .fresh_pull(&github, &repo, number, Some(&login))
+            .fresh_pull(hub.as_ref(), &repo, number, Some(&login))
             .await?;
         if let Some(reason) = closed(&fresh) {
             bail!("{reason}");
@@ -183,8 +183,8 @@ impl Engine {
             _ => bail!("CI is not failing on #{number}"),
         }
         let (o, r) = (repo.owner.as_str(), repo.name.as_str());
-        let runs = github
-            .failed_workflow_runs(o, r, &fresh.pull_request.head_sha)
+        let runs = hub
+            .failed_ci_runs(o, r, &fresh.pull_request.head_sha)
             .await
             .map_err(|error| rerun_refused(&repo, number, &error))?;
         if runs.is_empty() {
@@ -195,7 +195,7 @@ impl Engine {
         let mut accepted = false;
         let mut refused = None;
         for run in runs {
-            match github.rerun_failed_jobs(o, r, run.id).await {
+            match hub.rerun_failed(o, r, run.id).await {
                 Ok(()) => {
                     // Remembered at once, so a later refusal loses nothing.
                     pulls
@@ -240,12 +240,12 @@ impl Engine {
         number: i64,
         wait: Duration,
     ) -> Result<PullRequest> {
-        let (repo, github, login) = self.upkeep_client(repo_id).await?;
+        let (repo, hub, login) = self.upkeep_client(repo_id).await?;
         if let Some(reason) = self.update_block(repo_id, number).await? {
             bail!("{reason}");
         }
         let fresh = self
-            .fresh_pull(&github, &repo, number, Some(&login))
+            .fresh_pull(hub.as_ref(), &repo, number, Some(&login))
             .await?;
         if let Some(reason) = closed(&fresh) {
             bail!("{reason}");
@@ -254,12 +254,11 @@ impl Engine {
         if pull.behind_by == Some(0) {
             bail!("#{number} is already up to date with {}", pull.base_ref);
         }
-        github
-            .update_branch(&repo.owner, &repo.name, number, &pull.head_sha)
+        hub.update_branch(&repo.owner, &repo.name, number, &pull.head_sha)
             .await
             .map_err(|error| update_refused(pull, &error))?;
         match self
-            .moved_head(&github, &repo, number, &pull.head_sha, wait)
+            .moved_head(hub.as_ref(), &repo, number, &pull.head_sha, wait)
             .await?
         {
             Some(moved) => self.store_moved_head(&repo, &moved, &fresh).await?,
@@ -313,14 +312,14 @@ impl Engine {
     /// head that moved at once costs no wait.
     async fn moved_head(
         &self,
-        github: &Github,
+        hub: &dyn Hub,
         repo: &LinkedRepo,
         number: i64,
         head: &str,
         wait: Duration,
     ) -> Result<Option<HubPull>> {
         for read in 1..=HEAD_READS {
-            let pull = github.pull(&repo.owner, &repo.name, number).await?;
+            let pull = hub.pull(&repo.owner, &repo.name, number).await?;
             // A pull request without a head sha has not moved anywhere.
             if !pull.head_sha.is_empty() && pull.head_sha != head {
                 return Ok(Some(pull));

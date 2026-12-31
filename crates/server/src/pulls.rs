@@ -35,7 +35,7 @@ const KEEP_CLOSED_DAYS: i64 = 30;
 /// asked on every sync.
 const CI_RECHECK_MINUTES: i64 = 10;
 /// The `provider` of a person's GitHub token in `personal_tokens`.
-const PROVIDER: &str = "github";
+pub(crate) const PROVIDER: &str = "github";
 /// How many repositories a new token is probed in at once.
 const TOKEN_PROBES_AT_ONCE: usize = 4;
 /// The `meta` key holding when the last sync finished.

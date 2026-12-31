@@ -18,8 +18,7 @@ use super::{
 };
 use crate::db;
 use crate::engine::Engine;
-use crate::github::Github;
-use crate::hub::{ConflictCheck, HubError, HubPull};
+use crate::hub::{ConflictCheck, Hub, HubError, HubPull};
 use crate::services::pull_requests::{CachedPull, PullRecord};
 use crate::services::{PullRequestService, SettingService};
 
@@ -118,18 +117,18 @@ impl Engine {
         let listing = format!("could not list pull requests in {full}");
         // The first listing picks the client: the person's token, or the App
         // when the token cannot see this repository.
-        let (github, recent) = self
-            .read_github(repo, |github| {
+        let (hub, recent) = self
+            .read_hub(repo, |hub| {
                 let (owner, name) = (repo.owner.clone(), repo.name.clone());
                 async move {
-                    let recent = github.pulls_page(&owner, &name, "all", 1).await?;
-                    Ok((github, recent))
+                    let recent = hub.recent_pulls(&owner, &name).await?;
+                    Ok((hub, recent))
                 }
             })
             .await
             .context(listing.clone())?;
         let mut seen: HashMap<i64, HubPull> = HashMap::new();
-        let open = github
+        let open = hub
             .open_pulls(&repo.owner, &repo.name)
             .await
             .context(listing)?;
@@ -164,7 +163,7 @@ impl Engine {
             }
             let before = cached.get(number);
             if let Err(error) = self
-                .refresh_pull(&github, repo, listed, before, last_merge)
+                .refresh_pull(hub.as_ref(), repo, listed, before, last_merge)
                 .await
             {
                 if HubError::rate_limit(&error).is_some() {
@@ -180,10 +179,10 @@ impl Engine {
             if row.state != "open" || seen.contains_key(number) {
                 continue;
             }
-            match github.pull(&repo.owner, &repo.name, *number).await {
+            match hub.pull(&repo.owner, &repo.name, *number).await {
                 Ok(pull) => {
                     if let Err(error) = self
-                        .refresh_pull(&github, repo, &pull, Some(row), last_merge)
+                        .refresh_pull(hub.as_ref(), repo, &pull, Some(row), last_merge)
                         .await
                     {
                         tracing::warn!(repo = %full, number, "pull request sync: {error:#}");
@@ -217,7 +216,7 @@ impl Engine {
     /// one's base branch.
     async fn refresh_pull(
         &self,
-        github: &Github,
+        hub: &dyn Hub,
         repo: &LinkedRepo,
         listed: &HubPull,
         before: Option<&CachedPull>,
@@ -255,13 +254,13 @@ impl Engine {
         // is already the pull request itself is not read again.
         let whole = listed.conflicts != ConflictCheck::NotAsked;
         let pull = if !whole && ((changed && listed.additions.is_none()) || conflicts_due) {
-            github.pull(&repo.owner, &repo.name, number).await?
+            hub.pull(&repo.owner, &repo.name, number).await?
         } else {
             listed.clone()
         };
         let mergeable = MergeableState::from_hub(pull.conflicts);
         let behind_by = if conflicts_due {
-            self.read_behind_by(github, repo, &pull).await?
+            self.read_behind_by(hub, repo, &pull).await?
         } else {
             None
         };
@@ -273,7 +272,7 @@ impl Engine {
         let review: Review = if !open || pull.merged || pull.draft {
             review_state(&pull, &[]).into()
         } else if changed || stale {
-            let reviews = github.reviews(&repo.owner, &repo.name, number).await?;
+            let reviews = hub.reviews(&repo.owner, &repo.name, number).await?;
             review(&pull, &reviews)
         } else {
             before
@@ -287,8 +286,8 @@ impl Engine {
                 row.head_sha != head || row.ci_state == CiState::Running.as_str()
             });
         let ci = if open && ci_due && !head.is_empty() {
-            let wait = self.rerun_wait(github, repo, number, head).await?;
-            let checks = github.checks(&repo.owner, &repo.name, head).await?;
+            let wait = self.rerun_wait(hub, repo, number, head).await?;
+            let checks = hub.checks(&repo.owner, &repo.name, head).await?;
             Some(
                 self.settle_rerun_wait(wait, CiState::from(checks.state))
                     .await?,

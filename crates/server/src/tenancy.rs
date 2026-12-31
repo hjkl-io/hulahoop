@@ -4,7 +4,6 @@
 //! an issue can point at; an artifact is a file, optionally filed under a milestone.
 //! They live in their own impl block because none of them touch the state machine.
 
-use crate::connectors::KIND_GITHUB_APP;
 use crate::engine::Engine;
 use crate::github;
 use crate::github::{GithubInstallation, PROVIDER};
@@ -30,8 +29,10 @@ impl Engine {
     /// The repositories this app's installation can reach. Read over the app JWT,
     /// because an installation token is already narrowed to one repository.
     pub async fn github_repositories(&self) -> Result<Vec<HubRepo>> {
-        let app = self
-            .stored_app(PROVIDER, KIND_GITHUB_APP)
+        let login = self
+            .hubs
+            .get(PROVIDER)?
+            .login(self)
             .await?
             .ok_or_else(|| {
                 // Two very different situations reach this line, and the user's fix
@@ -40,8 +41,7 @@ impl Engine {
                     "no usable GitHub app is stored. Paste the app id and its private key in Settings (replacing any stored value), install the app on the repositories you want, then try again."
                 )
             })?;
-        let jwt = github::mint_token(&app.app_id, &app.private_key)?;
-        github::list_repositories(&http_client(), &jwt).await
+        login.repositories().await
     }
 
     /// Where the app is installed, and what each installation grants against

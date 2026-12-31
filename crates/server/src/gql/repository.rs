@@ -6,10 +6,9 @@
 use super::releases::{ReleasePreview, RepoReleases};
 use super::{engine, owner_only, releases, signed_in};
 use crate::engine::Engine;
-use crate::github;
-use crate::github::TokenScope;
-use crate::hub::http_client;
+use crate::hub::TokenUse;
 use crate::model::Repo;
+use crate::pulls::PROVIDER;
 use crate::services::repos::settings::{Edit, Recording};
 use crate::services::repos::tool_folders::ToolFolder;
 use crate::services::{IssueService, RepoService, RunnerJobService};
@@ -116,20 +115,13 @@ pub(super) async fn github_repo_empty(engine: &Engine, full_name: &str) -> Resul
         .split_once('/')
         .filter(|(owner, name)| !owner.is_empty() && !name.is_empty())
         .ok_or_else(|| anyhow!("`{full_name}` is not owner/name"))?;
-    let jwt = engine
-        .github_token()
+    let kind = engine.hubs.get(PROVIDER)?;
+    let login = kind
+        .login(engine)
         .await?
         .ok_or_else(|| anyhow!("no GitHub app is connected"))?;
-    let token = github::installation_token_at(
-        &http_client(),
-        &engine.github_api,
-        &jwt,
-        owner,
-        name,
-        &TokenScope::clone(),
-    )
-    .await?;
-    let has_commits = engine.github(&token).has_commits(owner, name).await?;
+    let token = login.token(owner, name, TokenUse::Clone).await?;
+    let has_commits = kind.client(engine, &token).has_commits(owner, name).await?;
     Ok(!has_commits)
 }
 

@@ -293,6 +293,7 @@ pub(super) async fn build_spec(engine: &Engine, run: &Run) -> anyhow::Result<(Va
         "clone_token": repo_clone_token,
         "vcs": vcs,
         "repo_id": repo_id,
+        "hub": repo.as_ref().map(|repo| repo.hub.clone()),
         "checkout": checkout_mode,
         "checkout_path": checkout_path,
         "checkout_project_id": checkout_project,
@@ -346,11 +347,10 @@ pub(super) async fn build_spec(engine: &Engine, run: &Run) -> anyhow::Result<(Va
         // The `hulahoop` skill the runner hands Pi and Claude Code beside the
         // token. Like the token, it stays out of `input.json`.
         "tools_skill": TOOLS_SKILL,
+        // The task's pull request branch, so the runner can see whether GitHub's
+        // copy of it holds commits on top of the head the turn starts from.
+        "pr_branch": issue.pr_branch,
     });
-    // The task's pull request branch, so the runner can see whether GitHub's
-    // copy of it holds commits on top of the head the turn starts from. Set
-    // apart because the literal above is at `json!`'s recursion limit.
-    envelope["pr_branch"] = json!(issue.pr_branch);
     if spec.started_by.is_some() {
         envelope["first_words"] = json!(true);
     }
