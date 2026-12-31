@@ -39,20 +39,20 @@ fn the_stop_rule_names_the_kind_that_stops() {
     };
     let overrule = reads_as_stop(
         Some(&read("handing_over", 0.61)),
-        Some(&read("an_overrule", 0.78)),
+        Some(&read("an_overrule", 0.88)),
     );
-    assert_eq!(overrule, Some(("needs_person", 0.78)));
+    assert_eq!(overrule, Some(("needs_person", 0.88)));
     let asking = reads_as_stop(
-        Some(&read("asking_a_person", 0.75)),
+        Some(&read("asking_a_person", 0.85)),
         Some(&read("nothing", 0.6)),
     );
-    assert_eq!(asking, Some(("turn_ending", 0.75)));
+    assert_eq!(asking, Some(("turn_ending", 0.85)));
     let not_tried = reads_as_stop(
-        Some(&read("asking_a_person", 0.71)),
+        Some(&read("asking_a_person", 0.81)),
         Some(&read("for_later", 0.91)),
     );
     assert_eq!(not_tried, None);
-    assert_eq!(STOP_THRESHOLD, 0.7);
+    assert_eq!(THRESHOLD, 0.8);
 }
 
 /// The opening of a planner's instructions, as an agent's `AGENTS.md` gives it.

@@ -22,7 +22,7 @@ mod turn;
 
 pub use turn::{
     need_blocks, purpose_of, reads_as_stop, turn_questions, TurnFacts, BLOCKING_NEEDS, ENDINGS,
-    NEEDS, STOP_THRESHOLD,
+    NEEDS,
 };
 
 /// The connector's provider name in the `connectors` table.
@@ -32,7 +32,10 @@ pub const ENTRY: &str = "decision";
 /// The model asked when none was chosen.
 pub const DEFAULT_MODEL: &str = "typesafe/jev-1.14";
 /// An answer is acted on, or shown as a suggestion, only at or above this
-/// probability.
+/// probability. It is one bar for every question, a turn's stop included: at
+/// 0.7 a turn was stopped ten times in a week and a person passed all ten.
+/// No bar separates a right stop from a wrong one, so what keeps a caveat
+/// from stopping a turn is which answers stop (`turn::reads_as_stop`).
 pub const THRESHOLD: f64 = 0.8;
 /// How long the model has to answer. A turn's completion waits for it, so a
 /// slow answer is no answer.

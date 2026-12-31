@@ -628,7 +628,7 @@ async fn a_parked_turn_is_read_with_marker_none() {
 async fn a_done_turn_that_asks_in_prose_goes_to_a_person() {
     let f = fixture().await;
     let (task, run) = f
-        .done_turn_read_as(ASKS, reads("asking_a_person", 0.75, "nothing", 0.6))
+        .done_turn_read_as(ASKS, reads("asking_a_person", 0.85, "nothing", 0.6))
         .await;
 
     let note = f
@@ -639,7 +639,7 @@ async fn a_done_turn_that_asks_in_prose_goes_to_a_person() {
                 "Jev",
                 "Developer",
                 "unable to go on until you answer",
-                "(0.75)",
+                "(0.85)",
             ],
         )
         .await;
@@ -688,9 +688,9 @@ async fn a_done_turn_that_needs_a_secret_goes_to_a_person() {
 #[tokio::test]
 async fn an_unsure_reading_lets_the_turn_move_on() {
     for answers in [
-        reads("asking_a_person", 0.69, "nothing", 0.9),
-        reads("could_not_do", 0.69, "nothing", 0.9),
-        reads("done", 0.9, "a_secret", 0.69),
+        reads("asking_a_person", 0.79, "nothing", 0.9),
+        reads("could_not_do", 0.79, "nothing", 0.9),
+        reads("done", 0.9, "a_secret", 0.79),
     ] {
         let f = fixture().await;
         let (task, run) = f.done_turn_read_as(ASKS, answers.clone()).await;
@@ -897,7 +897,7 @@ impl Fixture {
 async fn a_choice_to_overrule_stops() {
     let f = fixture().await;
     let (task, run) = f
-        .done_turn_read_as(OVERRULE, reads("handing_over", 0.61, "an_overrule", 0.78))
+        .done_turn_read_as(OVERRULE, reads("handing_over", 0.61, "an_overrule", 0.88))
         .await;
 
     let offered = f.needs_asked();
@@ -909,7 +909,7 @@ async fn a_choice_to_overrule_stops() {
             "Jev",
             "Developer",
             "having made a choice you may want to overrule",
-            "(0.78)",
+            "(0.88)",
         ],
     )
     .await;
@@ -943,13 +943,13 @@ async fn an_unverified_point_does_not_stop() {
 }
 
 /// Done when 1, HUL-193 (Developer): "nobody tried it in the app" does not
-/// stop, even with the ending read as asking a person at 0.71, because the
+/// stop, even with the ending read as asking a person at 0.81, because the
 /// need question is sure it is only something for a person later.
 #[tokio::test]
 async fn nobody_tried_it_in_the_app_does_not_stop() {
     let f = fixture().await;
     let (task, run) = f
-        .done_turn_read_as(NOT_TRIED, reads("asking_a_person", 0.71, "for_later", 0.91))
+        .done_turn_read_as(NOT_TRIED, reads("asking_a_person", 0.81, "for_later", 0.91))
         .await;
 
     f.assert_caveat_went_on(task, run, "for_later").await;

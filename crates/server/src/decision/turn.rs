@@ -6,7 +6,7 @@
 
 use serde_json::{json, Value};
 
-use super::Reading;
+use super::{Reading, THRESHOLD};
 
 /// How an agent's turn ended, read from its closing message.
 pub const ENDINGS: [&str; 6] = [
@@ -36,14 +36,6 @@ pub const NEEDS: [&str; 8] = [
 /// never stop a fresh reading.
 pub const BLOCKING_NEEDS: [&str; 4] = ["an_answer", "an_overrule", "a_secret", "access"];
 
-/// The probability at or above which a reading sends a turn recorded as done
-/// to a person. The one right stop observed was read at 0.78 and the wrong
-/// ones between 0.74 and 0.91, so no bar separates them: what keeps a caveat
-/// from stopping is which answers stop, not this number. A false stop is not
-/// cheap: resuming it gives the agent an empty turn, and that turn tends to
-/// interrupt the person again.
-pub const STOP_THRESHOLD: f64 = 0.7;
-
 /// Whether a `needs_person` answer stops the work.
 pub fn need_blocks(answer: &str) -> bool {
     BLOCKING_NEEDS.contains(&answer)
@@ -59,7 +51,7 @@ pub fn reads_as_stop(
     ending: Option<&Reading>,
     needs: Option<&Reading>,
 ) -> Option<(&'static str, f64)> {
-    let sure = |reading: &&Reading| reading.probability >= STOP_THRESHOLD;
+    let sure = |reading: &&Reading| reading.probability >= THRESHOLD;
     let need = needs.filter(sure);
     let ending = ending.filter(sure);
     if let Some(need) = need.filter(|need| need_blocks(&need.answer)) {

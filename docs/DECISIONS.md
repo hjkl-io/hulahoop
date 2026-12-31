@@ -167,12 +167,12 @@ closing message is the turn's result. `needs_person` is told none of this.
 
 What follows acts only on a work turn recorded as `done` that would go on to
 the next agent. It waits for a person instead when, weighed in this order at
-0.7 or more (`decision::STOP_THRESHOLD`):
+0.8 or more (`decision::THRESHOLD`, the bar for every answer):
 
 1. `needs_person` is one of the four that stop;
 2. else `ending` is `could_not_do`;
 3. else `ending` is `asking_a_person`, unless `needs_person` is one of the four
-   that go on at 0.7 or more.
+   that go on at 0.8 or more.
 
 The decision that stopped the turn is the one marked `used`, and the pinned
 note names the reason: "unable to go on …" or "having made a choice you may
