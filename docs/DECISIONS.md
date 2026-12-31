@@ -4,12 +4,14 @@ The decision model is optional (see `docs/CONNECTORS.md` for connecting one). It
 only reads: it answers a closed question with one of Hulahoop's answers and a
 probability. What each answer leads to is fixed in code and listed here.
 
-An answer counts only at or above 0.8 (`decision::THRESHOLD`) and only when it
-is one of the listed answers. No model connected, an error, a timeout (10 s) or
+An answer counts only at or above the bar the connection sets, 0.8 unless
+changed (`decision::Bar`; `docs/CONNECTORS.md` says where), and only when it is
+one of the listed answers. No model connected, an error, a timeout (10 s) or
 an unsure answer all mean "no reading": Hulahoop does what it did without one,
 nothing waits and nothing fails. Every question asked is kept in `decisions`,
 with its answer, its probability, Hulahoop's own reading as `marker`, and
-`used` when Hulahoop acted on the model's answer.
+`used` when Hulahoop acted on the model's answer. `used` is written once, under
+the bar in force when the answer was read, and changing the bar never changes it.
 
 ## Why a run failed (`failure`)
 
@@ -167,17 +169,17 @@ closing message is the turn's result. `needs_person` is told none of this.
 
 What follows acts only on a work turn recorded as `done` that would go on to
 the next agent. It waits for a person instead when, weighed in this order at
-0.8 or more (`decision::THRESHOLD`, the bar for every answer):
+the bar the connection sets, 0.8 unless changed, or more:
 
 1. `needs_person` is one of the four that stop;
 2. else `ending` is `could_not_do`;
 3. else `ending` is `asking_a_person`, unless `needs_person` is one of the four
-   that go on at 0.8 or more.
+   that go on at the bar or more.
 
 The decision that stopped the turn is the one marked `used`, and the pinned
-note names the reason: "unable to go on …" or "having made a choice you may
-want to overrule". A review, a filed question and a turn that recorded nothing
-are read and stored only; on a turn that recorded nothing, a reading at 0.8 or
+note names the reason, "unable to go on …" or "having made a choice you may
+want to overrule", how sure the model was and the bar in force then. A review, a filed question and a turn that recorded nothing
+are read and stored only; on a turn that recorded nothing, a reading at the bar or
 more is quoted as a suggestion in the note that asks a person to look (see
 `docs/CONNECTORS.md`).
 
@@ -217,7 +219,8 @@ is the question, followed by `Looking at: …` when the person was looking at
 something, cut to its first 4,000 characters; for an `@Lumi` mention it is the
 comment's text, not the task's brief, and for a firing the routine's prompt.
 
-A note is given when it reads `yes` at 0.8 or more (`decision::THRESHOLD`),
+A note is given when it reads `yes` at the bar the connection sets, 0.8 unless
+changed, or more,
 most probable first, 8 at most; the yes-answers past 8 are counted in
 `left_out.shared`. A model that answers at least one question and says yes to
 none gives no shared notes. The model has 4 seconds (`PICK_TIMEOUT`, or the

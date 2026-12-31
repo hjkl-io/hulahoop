@@ -464,7 +464,7 @@ async fn opencode_go_serves_the_decision_model_once_chosen() {
         )
         .await
         .unwrap();
-    assert!(answer.answers["q"].is("yes"));
+    assert!(answer.answers["q"].is("yes", Bar::DEFAULT));
     // The plan covered the call, so it is counted at the list price it reports.
     assert_eq!(answer.cost_usd, Some(0.00001424));
     // An answer with token counts alone is priced from the listing's rate.

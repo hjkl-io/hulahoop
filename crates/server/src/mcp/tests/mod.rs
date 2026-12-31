@@ -1,5 +1,6 @@
 mod activity;
 mod comment_resume;
+mod decision_bar;
 mod effects;
 mod first_words;
 mod marker;

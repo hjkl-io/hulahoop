@@ -52,7 +52,7 @@ impl<'a> ConnectorService<'a> {
         label: Option<&str>,
     ) -> Result<()> {
         let now = now_rfc3339();
-        // `plan` and `login_version` stay unset, so a new row takes the
+        // `plan`, `decision_bar` and `login_version` stay unset, so a new row takes the
         // table's defaults and a replaced one keeps its own.
         let row = ActiveModel {
             id: Set(Uuid::now_v7()),
@@ -136,7 +136,20 @@ impl<'a> ConnectorService<'a> {
         Ok(())
     }
 
-    /// Forget a stored credential, and its plan with it.
+    /// Record how sure the decision model a row's key serves must be. Returns
+    /// whether a row was there to take it.
+    pub async fn set_decision_bar(&self, provider: &str, kind: &str, bar: f64) -> Result<bool> {
+        let updated = Connectors::update_many()
+            .col_expr(Column::DecisionBar, Expr::val(bar))
+            .filter(Column::Provider.eq(provider))
+            .filter(Column::Kind.eq(kind))
+            .exec(&self.db.orm)
+            .await?
+            .rows_affected;
+        Ok(updated > 0)
+    }
+
+    /// Forget a stored credential, and its plan and decision bar with it.
     pub async fn delete(&self, provider: &str, kind: &str) -> Result<()> {
         Connectors::delete_many()
             .filter(Column::Provider.eq(provider))

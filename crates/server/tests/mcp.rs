@@ -60,7 +60,7 @@ const RUN_TOOLS: [&str; 22] = [
     "save_note",
     "search_notes",
 ];
-const PERSON_TOOLS: [&str; 66] = [
+const PERSON_TOOLS: [&str; 68] = [
     "abandon_task",
     "accept_proposal",
     "accept_split",
@@ -102,6 +102,7 @@ const PERSON_TOOLS: [&str; 66] = [
     "read_checklist",
     "read_comments",
     "read_costs",
+    "read_decision_model",
     "read_effort",
     "read_release",
     "read_routine",
@@ -116,6 +117,7 @@ const PERSON_TOOLS: [&str; 66] = [
     "run_routine",
     "save_note",
     "set_assignee",
+    "set_decision_bar",
     "set_milestone",
     "set_priority",
     "set_time_zone",

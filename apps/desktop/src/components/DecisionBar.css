@@ -1,0 +1,11 @@
+.decision-bar {
+  display: grid;
+  gap: var(--s1);
+}
+
+/* Four characters and the stepper, not the width of a text field. */
+.decision-bar .input.small {
+  flex: none;
+  width: 72px;
+  min-width: 0;
+}

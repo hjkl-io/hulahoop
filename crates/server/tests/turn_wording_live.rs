@@ -11,7 +11,7 @@
 //! `HULAHOOP_DECISION_LIVE_MODEL` names another model than the default. The
 //! model is reached through OpenRouter.
 
-use hulahoop_server::decision::{self, Model, Reading, Source, TurnFacts};
+use hulahoop_server::decision::{self, Bar, Model, Reading, Source, TurnFacts};
 use std::env;
 use std::time::Duration;
 use turn_endings::{Case, CASES};
@@ -35,6 +35,7 @@ fn live_model() -> Model {
         model,
         timeout: LIVE_TIMEOUT,
         input_price: None,
+        bar: Bar::DEFAULT,
     }
 }
 
@@ -66,7 +67,7 @@ async fn the_real_model_stops_only_the_turns_that_must_wait() {
             .unwrap_or_else(|error| panic!("{name}: {error:#}"));
         let ending = asked.answers.get("ending");
         let needs = asked.answers.get("needs_person");
-        let stop = decision::reads_as_stop(ending, needs);
+        let stop = decision::reads_as_stop(ending, needs, asked.bar);
         let verdict = match stop {
             Some((kind, probability)) => format!("stop on {kind} ({probability:.2})"),
             None => "go on".to_string(),

@@ -14,12 +14,14 @@
 //! - The payload carries `notes: {given, left_out, chosen_by, pick}`.
 //! - Giving notes writes nothing: the `memories` rows are equal before and after.
 
+use async_graphql::Request;
 use chrono::{Duration, Utc};
 use hulahoop_server::api::ApiState;
-use hulahoop_server::auth;
+use hulahoop_server::auth::{self, CurrentUser};
 use hulahoop_server::db::Db;
 use hulahoop_server::decision;
 use hulahoop_server::engine::Engine;
+use hulahoop_server::gql;
 use hulahoop_server::lumi::LUMI_PROMPT;
 use hulahoop_server::routines::routine::NewRoutine;
 use serde_json::{json, Map, Value};
@@ -638,6 +640,32 @@ async fn the_model_picks_a_note_the_search_would_miss() {
     assert_eq!(notes["pick"]["error"], Value::Null, "{notes}");
     assert!(notes["pick"]["model"].is_string(), "{notes}");
     assert!(notes["pick"]["latency_ms"].is_i64(), "{notes}");
+}
+
+/// The bar the connection sets weighs a note too: a yes at 0.95 gives the
+/// note at the default and not at 0.99.
+#[tokio::test]
+async fn the_connections_bar_decides_whether_a_note_is_given() {
+    let f = fixture().await;
+    let id = f
+        .save(
+            f.owner,
+            note("workspace", "Reza reviews release notes", "Ask first."),
+        )
+        .await;
+    f.connect_model().await;
+    f.model_says_yes_to("Reza reviews");
+    let payload = f.ask(f.owner, "cut 0.1.6").await;
+    assert_eq!(given(&payload), [id], "0.95 clears the default");
+
+    let mutation = "mutation { setDecisionBar(bar: 0.99) { bar } }";
+    let request = Request::new(mutation).data(CurrentUser { id: f.owner });
+    let set = gql::build_schema(f.engine.clone()).execute(request).await;
+    assert!(set.errors.is_empty(), "{:?}", set.errors);
+
+    let payload = f.ask(f.owner, "cut 0.1.7").await;
+    assert_eq!(payload["notes"]["chosen_by"], "decision_model");
+    assert!(given(&payload).is_empty(), "0.95 is under 0.99: {payload}");
 }
 
 /// Done when 4, second half: with no model connected the search's notes are

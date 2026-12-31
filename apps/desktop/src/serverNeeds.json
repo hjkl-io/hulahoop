@@ -1819,6 +1819,38 @@
         "String"
       ]
     },
+    "setDecisionBar": {
+      "args": {
+        "bar": {}
+      },
+      "fields": {
+        "active": {},
+        "bar": {},
+        "barMax": {},
+        "barMin": {},
+        "source": {},
+        "sources": {
+          "fields": {
+            "connected": {},
+            "id": {},
+            "model": {},
+            "models": {
+              "fields": {
+                "id": {},
+                "name": {}
+              }
+            },
+            "name": {}
+          }
+        }
+      },
+      "screens": [
+        "Connectors"
+      ],
+      "types": [
+        "Float"
+      ]
+    },
     "setDecisionSource": {
       "args": {
         "model": {},
@@ -1826,6 +1858,9 @@
       },
       "fields": {
         "active": {},
+        "bar": {},
+        "barMax": {},
+        "barMin": {},
         "source": {},
         "sources": {
           "fields": {
@@ -2658,6 +2693,9 @@
     "decisionSetup": {
       "fields": {
         "active": {},
+        "bar": {},
+        "barMax": {},
+        "barMin": {},
         "source": {},
         "sources": {
           "fields": {

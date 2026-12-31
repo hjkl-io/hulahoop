@@ -79,7 +79,9 @@ fn chosen(asked: &Asked, count: usize) -> Picked {
     let mut yes: Vec<(usize, f64)> = (0..count)
         .filter_map(|at| {
             let reading = asked.answers.get(&key(at))?;
-            reading.is("yes").then_some((at, reading.probability))
+            reading
+                .is("yes", asked.bar)
+                .then_some((at, reading.probability))
         })
         .collect();
     yes.sort_by(|a, b| b.1.partial_cmp(&a.1).unwrap_or(Ordering::Equal));

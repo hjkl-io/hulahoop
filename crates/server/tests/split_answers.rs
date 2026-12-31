@@ -4,7 +4,7 @@
 //! The contract these tests fix:
 //! - A typed answer to a split question is read by the decision model: one
 //!   `choice` question `split_answer` with `accept`, `accept_with_change`,
-//!   `reject` and `unclear`. Only `accept` at 0.8 or more files sub-tasks.
+//!   `reject` and `unclear`. Only `accept` at the connection's bar or more files sub-tasks.
 //! - An answer that is exactly `accept_split` or `reject_split` is a command
 //!   and is never sent to the model.
 //! - Without a model, or when it fails, a typed answer does neither.
@@ -594,6 +594,31 @@ async fn an_unclear_answer_does_neither_and_asks_once() {
     f.person("accept_split", json!({"task": key}))
         .await
         .unwrap();
+    f.assert_accepted(task).await;
+}
+
+/// The bar the connection sets weighs this answer too: a yes read at 0.85
+/// does nothing at 0.9 and files the sub-tasks at 0.8.
+#[tokio::test]
+async fn the_connections_bar_decides_whether_a_yes_accepts() {
+    let f = fixture().await;
+    f.connect_model().await;
+    let (task, _) = f.proposed().await;
+    let pin = f.pinned_id(task).await;
+    f.model_reads("accept", 0.85);
+
+    f.gql("mutation { setDecisionBar(bar: 0.9) { bar } }".into())
+        .await
+        .expect("the bar is set");
+    let result = f.answer(task, "yes, go ahead").await;
+    assert_eq!(result["split"], "unclear", "0.85 is under 0.9: {result}");
+    f.assert_still_open(task, pin).await;
+
+    f.gql("mutation { setDecisionBar(bar: 0.8) { bar } }".into())
+        .await
+        .expect("the bar is set");
+    let result = f.answer(task, "yes, go ahead").await;
+    assert_eq!(result["split"], "accepted", "{result}");
     f.assert_accepted(task).await;
 }
 

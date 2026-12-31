@@ -7,6 +7,7 @@ mod m20261217_000001_seaorm_migrations_begin;
 mod m20261218_214241_pull_request_reruns;
 mod m20261221_112217_push_devices;
 mod m20261231_084247_repos_hub;
+mod m20261231_092757_connector_decision_bar;
 mod run;
 mod sql;
 
@@ -34,6 +35,7 @@ impl MigratorTrait for Migrator {
             Box::new(m20261218_214241_pull_request_reruns::Migration),
             Box::new(m20261221_112217_push_devices::Migration),
             Box::new(m20261231_084247_repos_hub::Migration),
+            Box::new(m20261231_092757_connector_decision_bar::Migration),
         ]
     }
 }

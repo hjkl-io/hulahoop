@@ -11,8 +11,8 @@ fn a_choice_reads_as_its_winner_and_that_winners_probability() {
     let read = reading(&answer).unwrap();
     assert_eq!(read.answer, "asking_a_person");
     assert_eq!(read.probability, 0.93);
-    assert!(read.is("asking_a_person"));
-    assert!(!read.is("done"));
+    assert!(read.is("asking_a_person", Bar::DEFAULT));
+    assert!(!read.is("done", Bar::DEFAULT));
 }
 
 #[test]
@@ -24,7 +24,7 @@ fn a_yes_or_no_reads_as_the_likelier_side() {
     assert!((no.probability - 0.9).abs() < 1e-9);
     // Sure of neither: an answer, but not one to act on.
     let unsure = reading(&json!({ "type": "noul", "noul": 0.6 })).unwrap();
-    assert!(!unsure.is("yes"));
+    assert!(!unsure.is("yes", Bar::DEFAULT));
 }
 
 #[test]

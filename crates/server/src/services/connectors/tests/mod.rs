@@ -128,4 +128,41 @@ async fn a_plan_and_a_label_belong_to_a_stored_row_and_go_with_it() {
         .is_none());
 }
 
+#[tokio::test]
+async fn a_decision_bar_outlives_a_new_key_and_not_a_disconnect() {
+    let db = database().await;
+    let connectors = ConnectorService::new(&db);
+    assert!(
+        !connectors
+            .set_decision_bar("decision", "api_key", 0.9)
+            .await
+            .unwrap(),
+        "no row takes it"
+    );
+    let bar = async || {
+        let row = connectors.find("decision", "api_key").await.unwrap();
+        row.unwrap().decision_bar
+    };
+    let store = async |secret: &str| {
+        connectors
+            .store("decision", "api_key", secret, None)
+            .await
+            .unwrap();
+    };
+    store("old").await;
+    assert_eq!(bar().await, None);
+    assert!(connectors
+        .set_decision_bar("decision", "api_key", 0.9)
+        .await
+        .unwrap());
+    assert_eq!(bar().await, Some(0.9));
+
+    store("new").await;
+    assert_eq!(bar().await, Some(0.9), "a new key keeps the bar");
+
+    connectors.delete("decision", "api_key").await.unwrap();
+    store("again").await;
+    assert_eq!(bar().await, None, "a disconnect forgets it");
+}
+
 mod pi_login_removed;

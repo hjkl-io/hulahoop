@@ -19,6 +19,7 @@ impl TryFrom<Model> for ConnectorRow {
             secret_ciphertext: row.secret_ciphertext,
             label: row.label,
             plan: row.plan,
+            decision_bar: row.decision_bar,
             login_version: row.login_version,
         })
     }

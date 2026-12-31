@@ -3,7 +3,7 @@
 
 use crate::connectors;
 use crate::connectors::{KIND_API_KEY, KIND_GITHUB_APP, KIND_SUBSCRIPTION};
-use crate::decision::{Model, Source, DEFAULT_MODEL, ENTRY};
+use crate::decision::{Bar, Model, Source, DEFAULT_MODEL, ENTRY};
 use crate::engine::*;
 use crate::github::PROVIDER;
 use crate::services::ConnectorService;
@@ -65,6 +65,7 @@ impl Engine {
                 model: chosen.unwrap_or_else(|| DEFAULT_MODEL.to_string()),
                 timeout: self.decision_timeout,
                 input_price: None,
+                bar: Bar::DEFAULT,
             }
             .check()
             .await?;

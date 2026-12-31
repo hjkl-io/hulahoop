@@ -118,7 +118,7 @@ export type { Milestone, Artifact, ArtifactFile } from "./api/artifacts";
 export { loadCostReport, saveCostSettings, saveCostPlan } from "./api/cost";
 export type { CostTotals, CostCohort, CostReport } from "./api/cost";
 export { CONNECTION_FIELDS, loadConnections, setConnectorPlan, loadDecisionSetup, setDecisionSource,
-  SIGN_IN_FIELDS, startSignIn, loadSignIn, submitSignInCode, cancelSignIn } from "./api/connectors";
+  setDecisionBar, SIGN_IN_FIELDS, startSignIn, loadSignIn, submitSignInCode, cancelSignIn } from "./api/connectors";
 export type { ConnectorRow, ConnectorPlan, DecisionSource, DecisionSetup, SignInState, SignIn } from "./api/connectors";
 export { GITHUB_ACCOUNT_FIELDS, PULL_REQUEST_FIELDS, PULL_REQUEST_COMMENT_FIELDS, PULL_REQUEST_DETAIL_FIELDS,
   loadGithubAccount, setGithubToken, clearGithubToken, loadPullRequests, loadOpenPullRequestCount,

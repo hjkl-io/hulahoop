@@ -18,8 +18,10 @@ use anyhow::{anyhow, bail, Context, Result};
 use serde_json::{json, Map, Value};
 use std::env;
 
+mod bar;
 mod turn;
 
+pub use bar::Bar;
 pub use turn::{
     need_blocks, purpose_of, reads_as_stop, turn_questions, TurnFacts, BLOCKING_NEEDS, ENDINGS,
     NEEDS,
@@ -31,12 +33,6 @@ pub const PROVIDER: &str = "decision";
 pub const ENTRY: &str = "decision";
 /// The model asked when none was chosen.
 pub const DEFAULT_MODEL: &str = "typesafe/jev-1.14";
-/// An answer is acted on, or shown as a suggestion, only at or above this
-/// probability. It is one bar for every question, a turn's stop included: at
-/// 0.7 a turn was stopped ten times in a week and a person passed all ten.
-/// No bar separates a right stop from a wrong one, so what keeps a caveat
-/// from stopping a turn is which answers stop (`turn::reads_as_stop`).
-pub const THRESHOLD: f64 = 0.8;
 /// How long the model has to answer. A turn's completion waits for it, so a
 /// slow answer is no answer.
 pub const TIMEOUT: Duration = Duration::from_secs(10);
@@ -169,6 +165,8 @@ pub struct Model {
     /// Dollars per million input tokens, for a source whose answer carries
     /// token counts but no cost.
     pub input_price: Option<f64>,
+    /// How sure it must be of an answer, as its connection says.
+    pub bar: Bar,
 }
 
 /// One answer: what the model chose and how sure it is of that.
@@ -181,9 +179,9 @@ pub struct Reading {
 }
 
 impl Reading {
-    /// Whether the answer is `wanted` with enough probability to act on.
-    pub fn is(&self, wanted: &str) -> bool {
-        self.answer == wanted && self.probability >= THRESHOLD
+    /// Whether the answer is `wanted` and sure enough for `bar`.
+    pub fn is(&self, wanted: &str, bar: Bar) -> bool {
+        self.answer == wanted && bar.clears(self.probability)
     }
 }
 
@@ -197,6 +195,8 @@ pub struct Asked {
     pub model: String,
     pub latency_ms: i64,
     pub cost_usd: Option<f64>,
+    /// The bar in force when the model was asked; every answer is held to it.
+    pub bar: Bar,
 }
 
 /// The end of `text`, cut to what the model is shown, on a character boundary.
@@ -279,6 +279,7 @@ impl Model {
                     let tokens = body["usage"]["input_tokens"].as_f64()?;
                     Some(tokens * self.input_price? / 1_000_000.0)
                 }),
+            bar: self.bar,
         })
     }
 

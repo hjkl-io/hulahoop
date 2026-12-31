@@ -609,6 +609,9 @@ pub struct ConnectorRow {
     pub label: Option<String>,
     /// The plan the person said they are on, from the entry's catalogue.
     pub plan: Option<String>,
+    /// How sure the decision model this row's key serves must be; none when
+    /// nobody set it.
+    pub decision_bar: Option<f64>,
     /// Bumped each time the secret is replaced in place (a refreshed login),
     /// so a live run can tell that its copy is out of date.
     pub login_version: i64,

@@ -11,7 +11,7 @@
 //! model is reached through OpenRouter. If 30 questions do not come back, the
 //! task's plan says to lower `PICK_CANDIDATES` and change nothing else.
 
-use hulahoop_server::decision::{self, Model, Source};
+use hulahoop_server::decision::{self, Bar, Model, Source};
 use std::env;
 use std::time::Duration;
 
@@ -36,6 +36,7 @@ fn live_model() -> Model {
         model,
         timeout: LIVE_TIMEOUT,
         input_price: None,
+        bar: Bar::DEFAULT,
     }
 }
 
@@ -100,7 +101,7 @@ async fn the_real_model_answers_thirty_note_questions_in_one_request() {
     for (at, (_, title, _)) in candidates.iter().enumerate() {
         let key = format!("n{}", at + 1);
         if let Some(reading) = asked.answers.get(&key) {
-            if reading.is("yes") {
+            if reading.is("yes", asked.bar) {
                 yes.push(format!("{key} {title} ({:.2})", reading.probability));
             }
         }
