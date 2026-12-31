@@ -1,5 +1,5 @@
 use super::*;
-use crate::decision::Reading;
+use crate::decision::{Reading, THRESHOLD};
 
 fn read_as(ending: Option<(&str, f64)>, needs: Option<(&str, f64)>) -> TurnReading {
     let answer = |(answer, probability): (&str, f64)| {
@@ -27,9 +27,9 @@ fn an_agreeing_reading_stops_nothing() {
 #[test]
 fn a_sure_ending_stops_at_the_threshold_and_not_below() {
     for ending in ["asking_a_person", "could_not_do"] {
-        let at = stop_for(&read_as(Some((ending, STOP_THRESHOLD)), None));
-        assert_eq!(at.map(|stop| stop.probability), Some(STOP_THRESHOLD));
-        let below = stop_for(&read_as(Some((ending, 0.69)), None));
+        let at = stop_for(&read_as(Some((ending, THRESHOLD)), None));
+        assert_eq!(at.map(|stop| stop.probability), Some(THRESHOLD));
+        let below = stop_for(&read_as(Some((ending, 0.79)), None));
         assert_eq!(below, None, "{ending}");
     }
 }
@@ -38,7 +38,7 @@ fn a_sure_ending_stops_at_the_threshold_and_not_below() {
 /// applies.
 #[test]
 fn a_blocking_need_is_weighed_before_the_ending() {
-    let reading = read_as(Some(("could_not_do", 0.75)), Some(("a_secret", 0.95)));
+    let reading = read_as(Some(("could_not_do", 0.85)), Some(("a_secret", 0.95)));
     let stop = stop_for(&reading).unwrap();
     assert_eq!(stop.decision, reading.needs_person.unwrap().0);
     assert_eq!(
@@ -50,12 +50,12 @@ fn a_blocking_need_is_weighed_before_the_ending() {
 #[test]
 fn each_blocking_need_stops_at_the_threshold_and_not_below() {
     for need in ["an_answer", "an_overrule", "a_secret", "access"] {
-        let reading = read_as(Some(("done", 0.99)), Some((need, 0.7)));
-        let stop = stop_for(&reading).unwrap_or_else(|| panic!("{need} at 0.7 stops"));
+        let reading = read_as(Some(("done", 0.99)), Some((need, 0.8)));
+        let stop = stop_for(&reading).unwrap_or_else(|| panic!("{need} at 0.8 stops"));
         assert_eq!(stop.decision, reading.needs_person.unwrap().0, "{need}");
-        assert_eq!(stop.probability, 0.7, "{need}");
-        let below = read_as(Some(("done", 0.99)), Some((need, 0.69)));
-        assert_eq!(stop_for(&below), None, "{need} at 0.69");
+        assert_eq!(stop.probability, 0.8, "{need}");
+        let below = read_as(Some(("done", 0.99)), Some((need, 0.79)));
+        assert_eq!(stop_for(&below), None, "{need} at 0.79");
     }
 }
 
@@ -71,10 +71,10 @@ fn a_caveat_stops_nothing_however_sure() {
 /// when the need question is sure the message only reports.
 #[test]
 fn asking_does_not_stop_when_the_need_is_surely_a_caveat() {
-    let sure = read_as(Some(("asking_a_person", 0.9)), Some(("for_later", 0.7)));
+    let sure = read_as(Some(("asking_a_person", 0.9)), Some(("for_later", 0.8)));
     assert_eq!(stop_for(&sure), None);
 
-    let unsure = read_as(Some(("asking_a_person", 0.9)), Some(("for_later", 0.69)));
+    let unsure = read_as(Some(("asking_a_person", 0.9)), Some(("for_later", 0.79)));
     let stop = stop_for(&unsure).expect("an unsure caveat does not overrule");
     assert_eq!(stop.decision, unsure.ending.unwrap().0);
     assert_eq!(stop.read, "unable to go on until you answer");
@@ -88,7 +88,7 @@ fn asking_does_not_stop_when_the_need_is_surely_a_caveat() {
 /// must supply contradicts that.
 #[test]
 fn could_not_do_stops_whatever_the_need_says() {
-    let reading = read_as(Some(("could_not_do", 0.75)), Some(("for_later", 0.95)));
+    let reading = read_as(Some(("could_not_do", 0.85)), Some(("for_later", 0.95)));
     let stop = stop_for(&reading).expect("could not do stops");
     assert_eq!(stop.decision, reading.ending.unwrap().0);
     assert_eq!(
@@ -166,13 +166,13 @@ fn every_stop_reads_as_one_of_the_two_reasons() {
 /// Done when 3: the note on HUL-195's stop names the second reason.
 #[test]
 fn the_note_for_a_choice_to_overrule_names_that_reason() {
-    let reading = read_as(Some(("handing_over", 0.61)), Some(("an_overrule", 0.78)));
+    let reading = read_as(Some(("handing_over", 0.61)), Some(("an_overrule", 0.88)));
     let stop = stop_for(&reading).expect("a choice to overrule stops");
     let note = stop_note("typesafe/jev-1.14", "Architect", Some("Builder"), &stop);
     assert!(!note.contains("above"), "{note}");
     assert_eq!(
         note,
-        "Jev read Architect's closing message as having made a choice you may want to overrule (0.78), though the turn was recorded as done, so the task waits for you instead of going to the next agent. The message is Architect's last message. Send an answer to Architect to give it another turn with your answer, or continue to Builder if the turn was finished."
+        "Jev read Architect's closing message as having made a choice you may want to overrule (0.88), though the turn was recorded as done, so the task waits for you instead of going to the next agent. The message is Architect's last message. Send an answer to Architect to give it another turn with your answer, or continue to Builder if the turn was finished."
     );
 }
 

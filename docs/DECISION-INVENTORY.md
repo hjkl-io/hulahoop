@@ -304,7 +304,7 @@ and `needs_person` are recorded since every succeeded turn is read
   (6 options) and `needs_person` (8 options: `nothing`, `a_warning`,
   `unverified`, `for_later` go on; `an_answer`, `an_overrule`, `a_secret`,
   `access` stop). A work turn recorded as done waits for a person when, at
-  0.7 or more, the need is one that stops; else the ending is `could_not_do`;
+  0.8 or more, the need is one that stops; else the ending is `could_not_do`;
   else the ending is `asking_a_person` and the need is not surely one that
   goes on. On a parked turn the reading only adds a sentence to the pinned
   note; `asks()` and `finished()` count only the needs that stop. The

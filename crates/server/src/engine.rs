@@ -51,7 +51,6 @@ mod turn_line;
 mod turn_reading;
 mod update_hold;
 
-pub use crate::decision::STOP_THRESHOLD;
 pub(crate) use answer_route::AnswerReading;
 pub use comment_resume::CommentResumed;
 use completion::adapter_failure;

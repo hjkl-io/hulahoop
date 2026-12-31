@@ -26,15 +26,15 @@ only from the turn's own tool calls, and no reading ever moves a task forward.
 The reading acts in one place: a work turn recorded as `done` that would go on to the
 next agent. It waits for a person instead only for one of two reasons: the agent cannot go
 on without the person, or it made a choice it says the person may want to overrule. Weighed
-in order, at 0.7 or more: `needs_person` is one of the four answers that stop; else the
+in order, at 0.8 or more: `needs_person` is one of the four answers that stop; else the
 ending is `could_not_do`; else the ending is `asking_a_person`, unless `needs_person` is
 surely one of the four that go on. A caveat (a warning, something the agent could not
 verify, something left for a person to do later) does not stop the work; it stays in the
 closing message for the next agent, the Reviewer and the person. A stop Blocks the task
 with a pinned note naming the model, which of the two reasons it read ("unable to go on …"
-or "having made a choice you may want to overrule") and how surely. The bar is 0.7 because
-the one right stop observed was read at 0.78; what keeps a caveat from stopping is which
-answers stop, not the bar, and a false stop is not cheap: resuming it gives the agent an
+or "having made a choice you may want to overrule") and how surely. The bar is 0.8, the one
+every answer of the model has: no bar separates a right stop from a wrong one, so what keeps
+a caveat from stopping is which answers stop, and a false stop is not cheap: resuming it gives the agent an
 empty turn that tends to interrupt the person again. Sending an answer gives the same agent another
 turn from the stopped turn's head; passing the turn (the card's "Continue to {next agent}",
 or `pass_turn`) sends the task on as if nothing had stopped it. The turn an answer starts
