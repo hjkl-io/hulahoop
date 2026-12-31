@@ -40,19 +40,22 @@ fn the_stop_rule_names_the_kind_that_stops() {
     let overrule = reads_as_stop(
         Some(&read("handing_over", 0.61)),
         Some(&read("an_overrule", 0.88)),
+        Bar::DEFAULT,
     );
     assert_eq!(overrule, Some(("needs_person", 0.88)));
     let asking = reads_as_stop(
         Some(&read("asking_a_person", 0.85)),
         Some(&read("nothing", 0.6)),
+        Bar::DEFAULT,
     );
     assert_eq!(asking, Some(("turn_ending", 0.85)));
     let not_tried = reads_as_stop(
         Some(&read("asking_a_person", 0.81)),
         Some(&read("for_later", 0.91)),
+        Bar::DEFAULT,
     );
     assert_eq!(not_tried, None);
-    assert_eq!(THRESHOLD, 0.8);
+    assert_eq!(Bar::DEFAULT.value(), 0.8);
 }
 
 /// The opening of a planner's instructions, as an agent's `AGENTS.md` gives it.
@@ -205,7 +208,7 @@ fn a_sure_could_not_do_still_stops_whatever_the_need() {
     };
     for need in [read("for_later", 0.62), read("for_later", 0.9)] {
         assert_eq!(
-            reads_as_stop(Some(&read("could_not_do", 0.81)), Some(&need)),
+            reads_as_stop(Some(&read("could_not_do", 0.81)), Some(&need), Bar::DEFAULT),
             Some(("turn_ending", 0.81)),
             "{need:?}"
         );

@@ -9,7 +9,7 @@
 use super::*;
 use crate::db;
 use crate::decision;
-use crate::decision::TurnFacts;
+use crate::decision::{Bar, TurnFacts};
 use crate::decisions::{Decision, TurnReading};
 use crate::model::Comment;
 use crate::services::comments::NewComment;
@@ -39,13 +39,14 @@ pub struct StoppedTurn {
     pub read: String,
 }
 
-/// The reading that stops a turn: the decision that said so, how surely, and
-/// what it read, in words.
+/// The reading that stops a turn: the decision that said so, how surely, what
+/// it read, in words, and the bar it cleared.
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct Stop {
     pub decision: Uuid,
     pub probability: f64,
     pub read: String,
+    pub bar: Bar,
 }
 
 /// What an answer reads as, in words a note can carry, when it is an answer
@@ -78,6 +79,7 @@ pub(crate) fn stop_for(reading: &TurnReading) -> Option<Stop> {
     let (kind, probability) = decision::reads_as_stop(
         reading.ending.as_ref().map(|(_, answer)| answer),
         reading.needs_person.as_ref().map(|(_, answer)| answer),
+        reading.bar,
     )?;
     let chosen = match kind {
         "needs_person" => reading.needs_person.as_ref(),
@@ -88,6 +90,7 @@ pub(crate) fn stop_for(reading: &TurnReading) -> Option<Stop> {
         decision: *id,
         probability,
         read: reading_words(kind, &answer.answer)?,
+        bar: reading.bar,
     })
 }
 
@@ -104,16 +107,18 @@ pub(super) fn turn_marker(asked: bool, verdict: Option<&str>) -> &str {
 
 /// The note pinned on a task a reading stopped. Its closing sentence names
 /// the card's two buttons: send an answer to `agent`, or continue to `next`.
+/// It is stored, so the bar it names stays the one in force at the stop.
 fn stop_note(model: &str, agent: &str, next: Option<&str>, stop: &Stop) -> String {
     let continue_to = match next {
         Some(next) => format!("continue to {next}"),
         None => "continue".to_string(),
     };
     format!(
-        "{reader} read {agent}'s closing message as {read} ({p:.2}), though the turn was recorded as done, so the task waits for you instead of going to the next agent. The message is {agent}'s last message. Send an answer to {agent} to give it another turn with your answer, or {continue_to} if the turn was finished.",
+        "{reader} read {agent}'s closing message as {read} ({p:.2}; it acts at {bar:.2} or more), though the turn was recorded as done, so the task waits for you instead of going to the next agent. The message is {agent}'s last message. Send an answer to {agent} to give it another turn with your answer, or {continue_to} if the turn was finished. How sure {reader} must be is set on the Decision model card in Connectors.",
         reader = decision::short_name(model),
         read = stop.read,
         p = stop.probability,
+        bar = stop.bar.value(),
     )
 }
 

@@ -10,7 +10,7 @@ use uuid::Uuid;
 
 use crate::connectors;
 use crate::connectors::{KIND_API_KEY, OPENCODE_GO};
-use crate::decision::{self, Asked, Model, Reading, Source, TurnFacts};
+use crate::decision::{self, Asked, Bar, Model, Reading, Source, TurnFacts};
 use crate::engine::Engine;
 use crate::model::Run;
 pub use crate::services::decisions::Decision;
@@ -18,6 +18,8 @@ use crate::services::decisions::NewDecision;
 use crate::services::{ConnectorService, DecisionService, SettingService};
 use std::time;
 use std::time::{Duration, Instant};
+
+mod bar;
 
 #[async_graphql::ComplexObject]
 impl Decision {
@@ -55,29 +57,48 @@ pub struct DecisionSetup {
     /// Whether a decision model is in use: the chosen source is connected.
     pub active: bool,
     pub sources: Vec<DecisionSource>,
+    /// How sure the model must be before Hulahoop acts on its reading: the
+    /// chosen source's bar, the default when none was set.
+    pub bar: f64,
+    /// The lowest bar that can be set.
+    pub bar_min: f64,
+    /// The highest bar that can be set.
+    pub bar_max: f64,
 }
 
 /// How a decision model read a closing message. Each answer carries the id
 /// of the decision it is stored as.
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone)]
 pub struct TurnReading {
     pub model: String,
     pub(crate) ending: Option<(Uuid, Reading)>,
     pub(crate) needs_person: Option<(Uuid, Reading)>,
+    /// How sure the model must be of an answer for it to count.
+    pub bar: Bar,
+}
+
+impl Default for TurnReading {
+    fn default() -> Self {
+        Self {
+            model: String::new(),
+            ending: None,
+            needs_person: None,
+            bar: Bar::DEFAULT,
+        }
+    }
 }
 
 impl TurnReading {
     /// The agent is waiting for a person, and the model is sure of it: the
     /// ending is asking, or the need is one that stops the work, at or above
-    /// the threshold. Returns which decision said
-    /// so, and how surely.
+    /// the bar. Returns which decision said so, and how surely.
     pub fn asks(&self) -> Option<(Uuid, f64)> {
         let ending = self
             .ending
             .as_ref()
-            .filter(|(_, reading)| reading.is("asking_a_person"));
+            .filter(|(_, reading)| reading.is("asking_a_person", self.bar));
         let needs = self.needs_person.as_ref().filter(|(_, reading)| {
-            decision::need_blocks(&reading.answer) && reading.probability >= decision::THRESHOLD
+            decision::need_blocks(&reading.answer) && self.bar.clears(reading.probability)
         });
         ending
             .or(needs)
@@ -98,8 +119,18 @@ impl TurnReading {
         }
         self.ending
             .as_ref()
-            .filter(|(_, reading)| reading.is("done") || reading.is("handing_over"))
+            .filter(|(_, reading)| {
+                reading.is("done", self.bar) || reading.is("handing_over", self.bar)
+            })
             .map(|(id, reading)| (*id, reading.probability))
+    }
+}
+
+/// The provider name of the connection whose key serves `source`.
+fn provider_of(source: Source) -> &'static str {
+    match source {
+        Source::OpenRouter => decision::PROVIDER,
+        Source::OpenCodeGo => OPENCODE_GO,
     }
 }
 
@@ -114,20 +145,17 @@ impl Engine {
             .unwrap_or(Source::OpenRouter))
     }
 
-    /// The stored key of one source, opened; `None` when it is not connected.
-    async fn decision_key(&self, source: Source) -> Result<Option<String>> {
-        let provider = match source {
-            Source::OpenRouter => decision::PROVIDER,
-            Source::OpenCodeGo => OPENCODE_GO,
-        };
-        let payload = ConnectorService::new(&self.db)
-            .find(provider, KIND_API_KEY)
+    /// The stored key of one source, opened, and how sure its model must be;
+    /// `None` when it is not connected.
+    async fn decision_connection(&self, source: Source) -> Result<Option<(String, Bar)>> {
+        let Some(row) = ConnectorService::new(&self.db)
+            .find(provider_of(source), KIND_API_KEY)
             .await?
-            .map(|row| row.secret_ciphertext);
-        let Some(payload) = payload else {
+        else {
             return Ok(None);
         };
-        Ok(Self::open_field(&self.vault()?, &payload, "secret"))
+        let key = Self::open_field(&self.vault()?, &row.secret_ciphertext, "secret");
+        Ok(key.map(|key| (key, Bar::stored(row.decision_bar))))
     }
 
     /// The model chosen for a source, if one was.
@@ -176,7 +204,7 @@ impl Engine {
     /// the other source; Hulahoop's own reading is the fallback.
     pub async fn decision_model(&self) -> Result<Option<Model>> {
         let source = self.decision_source().await?;
-        let Some(key) = self.decision_key(source).await? else {
+        let Some((key, bar)) = self.decision_connection(source).await? else {
             return Ok(None);
         };
         let chosen = self.decision_choice(source).await?;
@@ -207,6 +235,7 @@ impl Engine {
             model,
             timeout: self.decision_timeout,
             input_price,
+            bar,
         }))
     }
 
@@ -215,6 +244,7 @@ impl Engine {
     pub async fn decision_setup(&self) -> Result<DecisionSetup> {
         let source = self.decision_source().await?;
         let mut sources = Vec::new();
+        let mut bar = Bar::DEFAULT;
         for offered in Source::ALL {
             let models = match offered {
                 Source::OpenRouter => connectors::plans(decision::ENTRY)
@@ -239,10 +269,14 @@ impl Engine {
                 (Source::OpenRouter, None) => Some(decision::DEFAULT_MODEL.to_string()),
                 (Source::OpenCodeGo, None) => None,
             };
+            let connection = self.decision_connection(offered).await?;
+            if let Some((_, set)) = connection.as_ref().filter(|_| offered == source) {
+                bar = *set;
+            }
             sources.push(DecisionSource {
                 id: offered.id().to_string(),
                 name: offered.name().to_string(),
-                connected: self.decision_key(offered).await?.is_some(),
+                connected: connection.is_some(),
                 model,
                 models,
             });
@@ -252,6 +286,9 @@ impl Engine {
             source: source.id().to_string(),
             active,
             sources,
+            bar: bar.value(),
+            bar_min: Bar::MIN,
+            bar_max: Bar::MAX,
         })
     }
 
@@ -269,7 +306,7 @@ impl Engine {
         let model = model.map(str::trim).filter(|model| !model.is_empty());
         match source {
             Source::OpenCodeGo => {
-                let Some(key) = self.decision_key(source).await? else {
+                let Some((key, bar)) = self.decision_connection(source).await? else {
                     anyhow::bail!("connect OpenCode Go before using its decision models");
                 };
                 let listed = self.go_decision_models().await;
@@ -295,6 +332,7 @@ impl Engine {
                     model: model.clone(),
                     timeout: self.decision_timeout,
                     input_price: None,
+                    bar,
                 }
                 .check()
                 .await?;
@@ -407,6 +445,7 @@ impl Engine {
             .await?;
         let mut reading = TurnReading {
             model: asked.model.clone(),
+            bar: asked.bar,
             ..TurnReading::default()
         };
         // The request is paid for once; the cost sits on its first row.

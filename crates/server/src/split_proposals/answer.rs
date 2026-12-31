@@ -167,9 +167,11 @@ impl Engine {
             )
             .await;
         match reading {
-            Some(reading) if reading.is("accept") => SplitAnswer::Accepted,
-            Some(reading) if reading.is("accept_with_change") => SplitAnswer::RejectedWithChange,
-            Some(reading) if reading.is("reject") => SplitAnswer::Rejected,
+            Some(reading) if reading.is("accept", asked.bar) => SplitAnswer::Accepted,
+            Some(reading) if reading.is("accept_with_change", asked.bar) => {
+                SplitAnswer::RejectedWithChange
+            }
+            Some(reading) if reading.is("reject", asked.bar) => SplitAnswer::Rejected,
             _ => SplitAnswer::Unclear,
         }
     }

@@ -75,7 +75,7 @@ const SUBJECTS: Record<string, Subject> = {
     types: ["CostTotals", "CostCohort", "CostReport"],
   },
   connectors: {
-    values: ["CONNECTION_FIELDS", "loadConnections", "setConnectorPlan", "loadDecisionSetup", "setDecisionSource", "SIGN_IN_FIELDS", "startSignIn", "loadSignIn", "submitSignInCode", "cancelSignIn"],
+    values: ["CONNECTION_FIELDS", "loadConnections", "setConnectorPlan", "loadDecisionSetup", "setDecisionSource", "setDecisionBar", "SIGN_IN_FIELDS", "startSignIn", "loadSignIn", "submitSignInCode", "cancelSignIn"],
     types: ["ConnectorRow", "ConnectorPlan", "DecisionSource", "DecisionSetup", "SignInState", "SignIn"],
     private: ["DECISION_SETUP_FIELDS"],
   },

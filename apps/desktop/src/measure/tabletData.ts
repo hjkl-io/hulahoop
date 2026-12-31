@@ -110,7 +110,7 @@ const WORKFLOW: WorkflowDoc = {
   ],
 };
 
-const DECISION_SETUP: DecisionSetup = { source: "none", active: false, sources: [] };
+const DECISION_SETUP: DecisionSetup = { source: "none", active: false, sources: [], bar: 0.8, barMin: 0.5, barMax: 0.99 };
 
 const API_TOKENS: ApiToken[] = [];
 

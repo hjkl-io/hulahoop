@@ -43,7 +43,7 @@ pub(crate) enum Undo {
 
 /// Every tool with an entry below, reading or changing.
 #[cfg(test)]
-const DECLARED: [&str; 66] = [
+const DECLARED: [&str; 68] = [
     "list_artifacts",
     "list_releases",
     "preview_release",
@@ -110,6 +110,8 @@ const DECLARED: [&str; 66] = [
     "update_release",
     "delete_release",
     "write_release_notes",
+    "read_decision_model",
+    "set_decision_bar",
 ];
 
 const fn change(verb: &'static str, rest: &'static str, undo: Undo) -> Effect {
@@ -154,9 +156,11 @@ pub(crate) fn effect(tool: &str) -> Effect {
         | "list_notes" | "updates" | "read_checklist" | "list_proposals" | "read_split"
         | "list_milestones" | "list_agents" | "read_costs" | "read_run" | "read_effort"
         | "list_routines" | "read_routine" | "list_releases" | "preview_release" => Effect::Reads,
-        "read_agent_activity" | "list_artifacts" | "read_artifact" | "read_release" => {
-            Effect::Reads
-        }
+        "read_agent_activity"
+        | "list_artifacts"
+        | "read_artifact"
+        | "read_release"
+        | "read_decision_model" => Effect::Reads,
         "create_task" => change("created", "", Undo::WhenOffered),
         "comment" => change("commented on", "", Undo::WhenOffered),
         "comment_and_resume" => change("commented on and resumed", "", Undo::Never),
@@ -214,6 +218,9 @@ pub(crate) fn effect(tool: &str) -> Effect {
         "delete_release" => asked_only("deleted the release", " {release}"),
         "write_release_notes" => asked_only("asked for the notes of a release to be written", ""),
         "set_time_zone" => asked_and_undone("set the time zone", " to {time_zone}"),
+        "set_decision_bar" => {
+            asked_and_undone("set how sure the decision model must be", " to {bar}")
+        }
         "save_note" => asked_and_undone("remembered", ": {title}"),
         "forget_note" => asked_only("forgot a note", ""),
         _ => change("made a change to", "", Undo::WhenOffered),

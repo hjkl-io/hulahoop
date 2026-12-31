@@ -67,9 +67,14 @@ export interface DecisionSetup {
   /** Whether a decision model is in use: the chosen source is connected. */
   active: boolean;
   sources: DecisionSource[];
+  /** How sure the model must be before Hulahoop acts on its reading, 0 to 1. */
+  bar: number;
+  /** The range a bar can be set in. */
+  barMin: number;
+  barMax: number;
 }
 
-const DECISION_SETUP_FIELDS = `source active sources { id name connected model models { id name } }`;
+const DECISION_SETUP_FIELDS = `source active sources { id name connected model models { id name } } bar barMin barMax`;
 
 export async function loadDecisionSetup(): Promise<DecisionSetup> {
   const data = await gql<{ decisionSetup: DecisionSetup }>(`query { decisionSetup { ${DECISION_SETUP_FIELDS} } }`);
@@ -83,6 +88,15 @@ export async function setDecisionSource(source: string, model: string | null = n
     { source, model },
   );
   return data.setDecisionSource;
+}
+
+/** Sets how sure the decision model must be, on the connection that serves it. The server refuses a value outside its range. */
+export async function setDecisionBar(bar: number): Promise<DecisionSetup> {
+  const data = await gql<{ setDecisionBar: DecisionSetup }>(
+    `mutation ($bar: Float!) { setDecisionBar(bar: $bar) { ${DECISION_SETUP_FIELDS} } }`,
+    { bar },
+  );
+  return data.setDecisionBar;
 }
 
 export type SignInState = "starting" | "waiting" | "done" | "failed" | "cancelled";

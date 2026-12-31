@@ -6,7 +6,7 @@
 
 use serde_json::{json, Value};
 
-use super::{Reading, THRESHOLD};
+use super::{Bar, Reading};
 
 /// How an agent's turn ended, read from its closing message.
 pub const ENDINGS: [&str; 6] = [
@@ -43,15 +43,16 @@ pub fn need_blocks(answer: &str) -> bool {
 
 /// Which reading stops a turn recorded as done, as its decision kind
 /// (`needs_person` or `turn_ending`) and probability; `None` lets the turn go
-/// on. The need is weighed first because it says which of the two reasons
-/// applies. An ending read as asking is let through when the need question is
-/// sure the message only reports; "could not do" is not, since it says the
-/// work is not there.
+/// on. An answer below `bar` is not weighed. The need is weighed first because
+/// it says which of the two reasons applies. An ending read as asking is let
+/// through when the need question is sure the message only reports; "could not
+/// do" is not, since it says the work is not there.
 pub fn reads_as_stop(
     ending: Option<&Reading>,
     needs: Option<&Reading>,
+    bar: Bar,
 ) -> Option<(&'static str, f64)> {
-    let sure = |reading: &&Reading| reading.probability >= THRESHOLD;
+    let sure = |reading: &&Reading| bar.clears(reading.probability);
     let need = needs.filter(sure);
     let ending = ending.filter(sure);
     if let Some(need) = need.filter(|need| need_blocks(&need.answer)) {

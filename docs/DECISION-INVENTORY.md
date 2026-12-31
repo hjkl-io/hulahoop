@@ -15,8 +15,8 @@ function, not by line, so they can be found after the code moves.
 ## The rules every ruling follows
 
 - **Hulahoop works fully with no decision model.** The model is asked *in
-  addition*. With no model, an unsure answer (below 0.8), an error or a
-  timeout, today's rule stands.
+  addition*. With no model, an unsure answer (below the bar the connection
+  sets, 0.8 unless changed), an error or a timeout, today's rule stands.
 - **The model reads; fixed code acts.** It answers a closed question from a
   short list, and what each answer leads to is written in code.
 - **What the model may trigger:** running a turn again, waiting, choosing the
@@ -96,11 +96,12 @@ and `needs_person` are recorded since every succeeded turn is read
   `out_of_memory`, `setup`) comes first and wins. The model is asked about
   every failed run, also when the own reading is certain, so the two can be
   compared; it is not asked when the stored secrets cannot be read. Its answer
-  is acted on only when there is no own reading and it is at 0.8 or more. The
-  reading replaces `runs.failure_category` unless the stored category is
-  `runner`. A cancelled run is never read. Each answer leads to a fixed remedy
-  within a bound, recorded in `run_remedies`. The answers, remedies and bounds
-  are the table in [DECISIONS.md](DECISIONS.md#the-answers-and-their-remedies).
+  is acted on only when there is no own reading and it is at the bar the
+  connection sets, 0.8 unless changed, or more. The reading replaces
+  `runs.failure_category` unless the stored category is `runner`. A cancelled
+  run is never read. Each answer leads to a fixed remedy within a bound,
+  recorded in `run_remedies`. The answers, remedies and bounds are the table
+  in [DECISIONS.md](DECISIONS.md#the-answers-and-their-remedies).
 - **Wrong how often:** before sub-task 1 (2026-12-08), 10 readings in 10 days,
   all right, and 18 of 28 failures not read. Every failure is read since; the
   query at the end of this page compares the two readings.
@@ -304,12 +305,13 @@ and `needs_person` are recorded since every succeeded turn is read
   (6 options) and `needs_person` (8 options: `nothing`, `a_warning`,
   `unverified`, `for_later` go on; `an_answer`, `an_overrule`, `a_secret`,
   `access` stop). A work turn recorded as done waits for a person when, at
-  0.8 or more, the need is one that stops; else the ending is `could_not_do`;
-  else the ending is `asking_a_person` and the need is not surely one that
-  goes on. On a parked turn the reading only adds a sentence to the pinned
-  note; `asks()` and `finished()` count only the needs that stop. The
-  `ending` question is told the first paragraph of the agent's instructions,
-  as what its turn is for, and whether the turn changed files or left a plan.
+  the bar the connection sets, 0.8 unless changed, or more, the need is one
+  that stops; else the ending is `could_not_do`; else the ending is
+  `asking_a_person` and the need is not surely one that goes on. On a parked
+  turn the reading only adds a sentence to the pinned note; `asks()` and
+  `finished()` count only the needs that stop. The `ending` question is told
+  the first paragraph of the agent's instructions, as what its turn is for,
+  and whether the turn changed files or left a plan.
 - **Wrong how often:** 2026-12-10, under the old question (five needs, the
   ending weighed first): about 21 turns read, 5 stopped: 1 rightly, 2 for
   something worth knowing but not worth stopping for, 2 wrongly. The question
@@ -401,9 +403,10 @@ and `needs_person` are recorded since every succeeded turn is read
   `answer_split` and `read_split_answer`.
 - **Today:** `accept_split` or `reject_split` (any case, quotes trimmed) are
   commands. Otherwise the model reads `accept`, `accept_with_change`, `reject`
-  or `unclear` at 0.8: `accept` files the sub-tasks; `accept_with_change` and
-  `reject` reject the split with the answer as the reason; unsure or no model →
-  the answer stays a comment, and the person is told once.
+  or `unclear` at the bar the connection sets, 0.8 unless changed: `accept`
+  files the sub-tasks; `accept_with_change` and `reject` reject the split with
+  the answer as the reason; unsure or no model → the answer stays a comment,
+  and the person is told once.
 - **Wrong how often:** not recorded: the reading is stored (`split_answer`)
   but with no keyword reading beside it.
 - **A wrong answer costs:** a wrong `accept` files sub-tasks (each can be
@@ -472,8 +475,9 @@ and `needs_person` are recorded since every succeeded turn is read
   `crates/server/src/services/memories/lumi.rs`, `shared_matching`.
 - **Today:** with a decision model, one `noul` question per candidate (at
   most 30: the search's matches, then the notes changed last); the yes-answers
-  at 0.8 are given, 8 at most. With no model, or when it errors, times out
-  after 4 seconds or answers nothing, the notes search's first 8 matches.
+  at the bar the connection sets, 0.8 unless changed, are given, 8 at most.
+  With no model, or when it errors, times out after 4 seconds or answers
+  nothing, the notes search's first 8 matches.
 - **Wrong how often:** not recorded beyond `notes.pick` on the Lumi job's
   payload.
 - **A wrong answer costs:** a note missing from one answer, which
@@ -798,9 +802,9 @@ every failure is read and acted on; done, see
 (B3 and B4, how a turn ended and whether a person is needed), **sub-task 4**
 (the wording of D4's notes, why a task is stuck).
 
-New, for the decision model. Each one: a closed question, the 0.8 threshold,
-today's rule when there is no model, one stored reading shown on the task, and
-tests with and without a model.
+New, for the decision model. Each one: a closed question, the bar the
+connection sets, 0.8 unless changed, today's rule when there is no model, one
+stored reading shown on the task, and tests with and without a model.
 
 | # | Title | The question and what follows | Bound and undo |
 |---|---|---|---|
@@ -825,10 +829,10 @@ write text, so it only chooses; the sentences are Hulahoop's.
 |---|---|---|
 | `stuck_cause` | `conflict`, `setup`, `missing_program`, `auth`, `rate_limit`, `quota`, `wrong_model`, `out_of_memory`, `timeout`, `test_failure`, `network`, `disk_full`, `other` | The cause's fixed sentence is shown. |
 | `stuck_line` | One key per line it was shown (`e`, `s01`…, `o01`…) and `none` | The chosen line is quoted verbatim. |
-| `stuck_action` | `resume`, `sign_in_again`, `fix_setup`, `edit_task`, `wait` | The action's sentence is shown, only when it is at or above 0.8. |
+| `stuck_action` | `resume`, `sign_in_again`, `fix_setup`, `edit_task`, `wait` | The action's sentence is shown, only when it is at or above the bar. |
 
 - **Shown only.** A reading exists when the cause and the line are each at or
-  above 0.8, the line is not `none` and was offered. It goes on top of the
+  above the bar, the line is not `none` and was offered. It goes on top of the
   failure note, in the Inbox row (`Issue.stuckReason`) and in `read_run`'s
   `reason.reading`, and is kept in `run_readings`. Nothing in the engine reads
   it; the three decisions are never marked `used`.

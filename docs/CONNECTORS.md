@@ -26,23 +26,23 @@ only from the turn's own tool calls, and no reading ever moves a task forward.
 The reading acts in one place: a work turn recorded as `done` that would go on to the
 next agent. It waits for a person instead only for one of two reasons: the agent cannot go
 on without the person, or it made a choice it says the person may want to overrule. Weighed
-in order, at 0.8 or more: `needs_person` is one of the four answers that stop; else the
-ending is `could_not_do`; else the ending is `asking_a_person`, unless `needs_person` is
+in order, at the bar the connection sets, 0.8 unless changed, or more: `needs_person` is
+one of the four answers that stop; else the ending is `could_not_do`; else the ending is `asking_a_person`, unless `needs_person` is
 surely one of the four that go on. A caveat (a warning, something the agent could not
 verify, something left for a person to do later) does not stop the work; it stays in the
 closing message for the next agent, the Reviewer and the person. A stop Blocks the task
 with a pinned note naming the model, which of the two reasons it read ("unable to go on …"
-or "having made a choice you may want to overrule") and how surely. The bar is 0.8, the one
-every answer of the model has: no bar separates a right stop from a wrong one, so what keeps
+or "having made a choice you may want to overrule"), how surely, and the bar in force then.
+The bar is one for every answer of the model: no bar separates a right stop from a wrong one, so what keeps
 a caveat from stopping is which answers stop, and a false stop is not cheap: resuming it gives the agent an
 empty turn that tends to interrupt the person again. Sending an answer gives the same agent another
 turn from the stopped turn's head; passing the turn (the card's "Continue to {next agent}",
 or `pass_turn`) sends the task on as if nothing had stopped it. The turn an answer starts
 is never stopped by a reading, so one answer leads to at most one stop. Reviews, filed
 questions and turns that recorded nothing are read and stored only; on a turn that
-recorded nothing, a reading at 0.8 or more is quoted in the note as a suggestion.
+recorded nothing, a reading at the bar or more is quoted in the note as a suggestion.
 
-A failure's reading is acted on at or above 0.8, by a fixed remedy (running the turn
+A failure's reading is acted on at or above the bar, by a fixed remedy (running the turn
 again, waiting, or asking a person); [DECISIONS.md](DECISIONS.md) lists every answer and
 what it leads to. Every answer is kept in `decisions` with its probability, used or not.
 Without a connector, or when the model is slow (10 s), wrong or unsure, turns end and
@@ -59,6 +59,14 @@ marks as decision models, asks one test question before keeping the choice, and 
 calls count against the Go plan. Connecting OpenCode Go for agents does not turn this on.
 An OpenRouter key serves Jev or Clef, billed to that account. Choosing one keeps the
 other's key and model, and Hulahoop never falls back from one to the other.
+
+How sure the model must be before Hulahoop acts on its reading is set on the same card
+("Act on a reading when it is at least … sure"), or with the person tool
+`set_decision_bar`, by an owner. It is one number for every question, from 0.50 to 0.99,
+kept to two decimals; a connection nobody set it on has 0.80. The next reading is held to
+a changed bar, with no restart. Each source keeps its own, because the right bar depends on
+the model: a new key keeps it, and a disconnect forgets it. Below the bar, Hulahoop goes on
+as if no decision model were connected.
 
 Pi has no login of its own. The server builds each Pi run's `auth.json` from the
 connector that serves the run's model, never from the host's own Pi files. A Pi run

@@ -85,7 +85,7 @@ impl Engine {
             .await
             .ok()?;
         let answer = answer?;
-        if answer.probability < decision::THRESHOLD
+        if !asked.bar.clears(answer.probability)
             || !decision::FAILURES.contains(&answer.answer.as_str())
         {
             return None;

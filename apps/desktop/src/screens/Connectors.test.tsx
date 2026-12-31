@@ -9,6 +9,7 @@ const api = vi.hoisted(() => ({
   setConnectorPlan: vi.fn(),
   loadDecisionSetup: vi.fn(),
   setDecisionSource: vi.fn(),
+  setDecisionBar: vi.fn(),
   startSignIn: vi.fn(),
   loadSignIn: vi.fn(),
   submitSignInCode: vi.fn(),
@@ -151,6 +152,9 @@ describe("Connectors", () => {
     const setup = (source: string, active: boolean, model: string | null) => ({
       source,
       active,
+      bar: 0.8,
+      barMin: 0.5,
+      barMax: 0.99,
       sources: [
         {
           id: "opencode-go",
@@ -209,6 +213,9 @@ describe("Connectors", () => {
     const setup = (source: string) => ({
       source,
       active: true,
+      bar: 0.8,
+      barMin: 0.5,
+      barMax: 0.99,
       sources: [
         { id: "opencode-go", name: "OpenCode Go", connected: true, model: "jev-1.14", models: [{ id: "jev-1.14", name: "Jev 1.14" }] },
         { id: "openrouter", name: "OpenRouter", connected: true, model: "typesafe/jev-1.14", models: [] },
@@ -231,6 +238,70 @@ describe("Connectors", () => {
     // The OpenRouter key is kept, so nothing here removes it.
     expect(within(entry).queryByRole("button", { name: "Disconnect" })).toBeNull();
     expect(within(entry).queryByRole("button", { name: "Stop using" })).toBeNull();
+  });
+
+  describe("how sure the decision model must be", () => {
+    const LABEL = /Act on a reading when it is at least/;
+    const decision = row({
+      id: "decision",
+      provider: "decision",
+      kind: "api_key",
+      group: "Decision model",
+      name: "Decision model",
+      harnesses: [],
+      connected: true,
+    });
+    const setup = (active: boolean, bar = 0.8) => ({
+      source: "openrouter",
+      active,
+      sources: [{ id: "openrouter", name: "OpenRouter", connected: active, model: "typesafe/jev-1.14", models: [] }],
+      bar,
+      barMin: 0.5,
+      barMax: 0.99,
+    });
+    const card = async () => (await screen.findByText("Decision model", { selector: "strong" })).closest(".cn-row") as HTMLElement;
+
+    it("is set on the decision model's card, and shows what the server saved", async () => {
+      api.loadConnections.mockResolvedValue([...entries(), decision]);
+      api.loadDecisionSetup.mockResolvedValue(setup(true));
+      api.setDecisionBar.mockResolvedValue(setup(true, 0.9));
+      render(<Connectors />);
+      const field = (await within(await card()).findByLabelText(LABEL)) as HTMLInputElement;
+      expect(field.value).toBe("0.80");
+      expect(screen.getAllByLabelText(LABEL)).toHaveLength(1);
+
+      await userEvent.clear(field);
+      await userEvent.type(field, "0.9{Enter}");
+      expect(api.setDecisionBar).toHaveBeenCalledWith(0.9);
+      await waitFor(() => expect(field.value).toBe("0.90"));
+    });
+
+    it("says on the screen why a value was refused", async () => {
+      const refusal = "how sure the decision model must be is a number from 0.50 to 0.99; 1.2 is outside it";
+      api.loadConnections.mockResolvedValue([...entries(), decision]);
+      api.loadDecisionSetup.mockResolvedValue(setup(true));
+      api.setDecisionBar.mockRejectedValue(new Error(refusal));
+      render(<Connectors />);
+      const field = await within(await card()).findByLabelText(LABEL);
+      await userEvent.clear(field);
+      await userEvent.type(field, "1.2{Enter}");
+      expect(await screen.findByText(refusal)).toBeTruthy();
+    });
+
+    it("is not shown when no model is in use, or the server is too old to say", async () => {
+      api.loadConnections.mockResolvedValue([...entries(), { ...decision, connected: false }]);
+      api.loadDecisionSetup.mockResolvedValue(setup(false));
+      const { unmount } = render(<Connectors />);
+      await card();
+      expect(screen.queryByLabelText(LABEL)).toBeNull();
+      unmount();
+
+      api.loadConnections.mockResolvedValue([...entries(), decision]);
+      api.loadDecisionSetup.mockRejectedValue(new Error("unknown field"));
+      render(<Connectors />);
+      await card();
+      expect(screen.queryByLabelText(LABEL)).toBeNull();
+    });
   });
 
   it("offers plan names for a connected entry and saves the choice", async () => {

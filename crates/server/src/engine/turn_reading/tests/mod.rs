@@ -1,5 +1,5 @@
 use super::*;
-use crate::decision::{Reading, THRESHOLD};
+use crate::decision::{Bar, Reading};
 
 fn read_as(ending: Option<(&str, f64)>, needs: Option<(&str, f64)>) -> TurnReading {
     let answer = |(answer, probability): (&str, f64)| {
@@ -15,6 +15,7 @@ fn read_as(ending: Option<(&str, f64)>, needs: Option<(&str, f64)>) -> TurnReadi
         model: "typesafe/jev-1.14".to_string(),
         ending: ending.map(answer),
         needs_person: needs.map(answer),
+        bar: Bar::DEFAULT,
     }
 }
 
@@ -26,9 +27,10 @@ fn an_agreeing_reading_stops_nothing() {
 
 #[test]
 fn a_sure_ending_stops_at_the_threshold_and_not_below() {
+    let bar = Bar::DEFAULT.value();
     for ending in ["asking_a_person", "could_not_do"] {
-        let at = stop_for(&read_as(Some((ending, THRESHOLD)), None));
-        assert_eq!(at.map(|stop| stop.probability), Some(THRESHOLD));
+        let at = stop_for(&read_as(Some((ending, bar)), None));
+        assert_eq!(at.map(|stop| stop.probability), Some(bar));
         let below = stop_for(&read_as(Some((ending, 0.79)), None));
         assert_eq!(below, None, "{ending}");
     }
@@ -172,7 +174,7 @@ fn the_note_for_a_choice_to_overrule_names_that_reason() {
     assert!(!note.contains("above"), "{note}");
     assert_eq!(
         note,
-        "Jev read Architect's closing message as having made a choice you may want to overrule (0.88), though the turn was recorded as done, so the task waits for you instead of going to the next agent. The message is Architect's last message. Send an answer to Architect to give it another turn with your answer, or continue to Builder if the turn was finished."
+        "Jev read Architect's closing message as having made a choice you may want to overrule (0.88; it acts at 0.80 or more), though the turn was recorded as done, so the task waits for you instead of going to the next agent. The message is Architect's last message. Send an answer to Architect to give it another turn with your answer, or continue to Builder if the turn was finished. How sure Jev must be is set on the Decision model card in Connectors."
     );
 }
 
@@ -184,12 +186,13 @@ fn the_note_with_no_next_agent_says_continue() {
         decision: Uuid::now_v7(),
         probability: 0.81,
         read: "unable to go on until you answer".to_string(),
+        bar: Bar::DEFAULT,
     };
     let note = stop_note("typesafe/jev-1.14", "Proofer", None, &stop);
     assert!(!note.contains("above"), "{note}");
     assert_eq!(
         note,
-        "Jev read Proofer's closing message as unable to go on until you answer (0.81), though the turn was recorded as done, so the task waits for you instead of going to the next agent. The message is Proofer's last message. Send an answer to Proofer to give it another turn with your answer, or continue if the turn was finished."
+        "Jev read Proofer's closing message as unable to go on until you answer (0.81; it acts at 0.80 or more), though the turn was recorded as done, so the task waits for you instead of going to the next agent. The message is Proofer's last message. Send an answer to Proofer to give it another turn with your answer, or continue if the turn was finished. How sure Jev must be is set on the Decision model card in Connectors."
     );
 }
 
@@ -238,9 +241,10 @@ fn the_note_names_the_model_the_agent_and_the_confidence() {
         decision: Uuid::now_v7(),
         probability: 0.75,
         read: "asking you something".to_string(),
+        bar: Bar::DEFAULT,
     };
     let note = stop_note("typesafe/jev-1.14", "Developer", Some("Reviewer"), &stop);
     assert!(note.starts_with(
-        "Jev read Developer's closing message as asking you something (0.75), though the turn was recorded as done"
+        "Jev read Developer's closing message as asking you something (0.75; it acts at 0.80 or more), though the turn was recorded as done"
     ));
 }

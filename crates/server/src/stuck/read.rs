@@ -7,7 +7,7 @@
 use super::material::{Material, Sources};
 use super::questions::{questions, NO_LINE};
 use super::{action_sentence, is_cause};
-use crate::decision::{Asked, Reading, THRESHOLD};
+use crate::decision::{Asked, Reading};
 use crate::engine::Engine;
 use crate::model::Run;
 use crate::run_log;
@@ -117,7 +117,7 @@ fn sure_reading<'a>(
         asked
             .answers
             .get(kind)
-            .filter(|reading| reading.probability >= THRESHOLD)
+            .filter(|reading| asked.bar.clears(reading.probability))
     };
     let cause = sure("stuck_cause").filter(|reading| is_cause(&reading.answer))?;
     let chosen = sure("stuck_line")?;

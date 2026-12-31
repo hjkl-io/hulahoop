@@ -4,9 +4,9 @@
 
 use super::{
     activity_tools, artifact_tools, ask_tools, branch_tools, change_tools, checklist_tools,
-    comment_resume_tools, folder_tools, link_tools, marker_tools, note_tools, proposal_tools,
-    pull_action_tools, pull_request_tools, release_tools, report_tools, repository_tools,
-    return_tools, room_tools, routine_tools, split_tools, turn_tools,
+    comment_resume_tools, decision_tools, folder_tools, link_tools, marker_tools, note_tools,
+    proposal_tools, pull_action_tools, pull_request_tools, release_tools, report_tools,
+    repository_tools, return_tools, room_tools, routine_tools, split_tools, turn_tools,
 };
 use anyhow::{anyhow, Result};
 use hulahoop_core::memory::KINDS;
@@ -24,6 +24,8 @@ pub(super) enum Type {
     Text,
     Flag,
     Number,
+    /// Any number, whole or not.
+    Decimal,
     OneOf(&'static [&'static str]),
     /// A list of objects, each with these fields.
     Objects(&'static [Param]),
@@ -356,6 +358,7 @@ fn offered(kind: Kind, choosing: bool) -> impl Iterator<Item = &'static Tool> {
         .chain(link_tools::TOOLS)
         .chain(split_tools::TOOLS)
         .chain(turn_tools::TOOLS)
+        .chain(decision_tools::TOOLS)
         .chain(comment_resume_tools::TOOLS)
         .chain(marker_tools::TOOLS)
         .chain(ask_tools::TOOLS)
@@ -411,6 +414,7 @@ fn schema(param: &Param) -> Value {
         Type::Text => json!({ "type": "string", "description": param.about }),
         Type::Flag => json!({ "type": "boolean", "description": param.about }),
         Type::Number => json!({ "type": "integer", "description": param.about }),
+        Type::Decimal => json!({ "type": "number", "description": param.about }),
         Type::OneOf(values) => {
             json!({ "type": "string", "enum": values, "description": param.about })
         }
@@ -470,6 +474,7 @@ fn fits(kind: Type, value: &Value) -> bool {
         Type::Text => value.is_string(),
         Type::Flag => value.is_boolean(),
         Type::Number => value.is_i64(),
+        Type::Decimal => value.is_number(),
         Type::OneOf(values) => value.as_str().is_some_and(|v| values.contains(&v)),
         Type::Objects(_) => false,
     }
@@ -530,6 +535,10 @@ impl Args {
 
     pub fn number(&self, name: &str) -> Option<i64> {
         self.0.get(name).and_then(Value::as_i64)
+    }
+
+    pub fn decimal(&self, name: &str) -> Option<f64> {
+        self.0.get(name).and_then(Value::as_f64)
     }
 
     pub fn id(&self, name: &str) -> Result<Option<Uuid>> {

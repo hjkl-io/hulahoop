@@ -6,7 +6,7 @@ use std::sync::Arc;
 
 use crate::decisions::DecisionSetup;
 use crate::engine::Engine;
-use crate::gql::{engine, owner_only};
+use crate::gql::{engine, owner_only, signed_in};
 use crate::model::*;
 use crate::signin;
 use crate::signin::SignIn;
@@ -114,6 +114,17 @@ impl ConnectionMutations {
         Ok(engine(ctx)
             .set_decision_source(&source, model.as_deref())
             .await?)
+    }
+
+    /// Set how sure the decision model must be before Hulahoop acts on its
+    /// reading, on the connection that serves it. For an owner.
+    async fn set_decision_bar(
+        &self,
+        ctx: &Context<'_>,
+        bar: f64,
+    ) -> async_graphql::Result<DecisionSetup> {
+        let by = signed_in(ctx)?;
+        Ok(engine(ctx).set_decision_bar(by, bar).await?)
     }
 
     /// Say which plan a connected subscription is on; `null` clears it. A plan

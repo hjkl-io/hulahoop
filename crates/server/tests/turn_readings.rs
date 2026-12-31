@@ -13,17 +13,18 @@
 //!   `an_overrule`, `a_secret`, `access`).
 //! - A work turn recorded `done` that would go on to the next agent waits for
 //!   a person instead only when the agent cannot go on without one, or made a
-//!   choice it says the person may want to overrule. Weighed in order, at 0.7
-//!   or more: a stopping need; else the ending `could_not_do`; else the
+//!   choice it says the person may want to overrule. Weighed in order, at
+//!   the connection's bar or more: a stopping need; else the ending `could_not_do`; else the
 //!   ending `asking_a_person`, unless the need is surely one that lets the
 //!   work go on. A caveat (a warning, something unverified, something for a
 //!   person later) does not stop. A stop is a pinned server note tied to the
 //!   run, naming the model, its confidence and which of the two reasons it
 //!   read, and Blocked. Its row is `used`.
-//! - Below 0.7, with an error, a timeout or no model, the turn ends as today.
+//! - Below the bar, with an error, a timeout or no model, the turn ends as today.
 //! - A review, a filed question or a parked turn is read and never stopped.
 //! - Answering a stop runs the same agent from the stopped turn's head; that
 //!   turn is never stopped by a reading.
+//! - The bar is 0.8 unless a person changed it (`turn_readings/bar.rs`).
 //! - `pass_turn` (person tool) and `passTurn` (GraphQL) send a stopped task
 //!   on as if it had not been stopped; `Issue.stoppedTurn` shows the stop.
 
@@ -49,6 +50,10 @@ use turn_endings::{
 };
 use uuid::Uuid;
 
+#[path = "turn_readings/bar.rs"]
+mod bar;
+#[path = "turn_readings/bar_setting.rs"]
+mod bar_setting;
 #[allow(dead_code)]
 #[path = "fixtures/turn_endings.rs"]
 mod turn_endings;
@@ -187,6 +192,8 @@ async fn fixture() -> Fixture {
     let mut engine = Engine::new(db);
     engine.decision_api = decisions_api(fake.clone()).await;
     engine.decision_timeout = StdDuration::from_millis(700);
+    // OpenCode Go's public model list is not read over the network.
+    engine.opencode_models_url = String::new();
     let engine = Arc::new(engine);
     engine.set_agent_key("opencode-go", "k").await.unwrap();
     engine.set_workflow(workspace, WORKFLOW).await.unwrap();
@@ -639,7 +646,7 @@ async fn a_done_turn_that_asks_in_prose_goes_to_a_person() {
                 "Jev",
                 "Developer",
                 "unable to go on until you answer",
-                "(0.85)",
+                "(0.85; it acts at 0.80 or more)",
             ],
         )
         .await;
@@ -662,7 +669,12 @@ async fn a_done_turn_that_says_it_could_not_do_the_work_goes_to_a_person() {
     f.assert_stopped(
         task,
         run,
-        &["Jev", "Developer", "could not be done", "(0.90)"],
+        &[
+            "Jev",
+            "Developer",
+            "could not be done",
+            "(0.90; it acts at 0.80 or more)",
+        ],
     )
     .await;
 }
@@ -676,8 +688,16 @@ async fn a_done_turn_that_needs_a_secret_goes_to_a_person() {
         .done_turn_read_as(NEEDS_SECRET, reads("done", 0.9, "a_secret", 0.8))
         .await;
 
-    f.assert_stopped(task, run, &["Jev", "a secret, key or sign-in", "(0.80)"])
-        .await;
+    f.assert_stopped(
+        task,
+        run,
+        &[
+            "Jev",
+            "a secret, key or sign-in",
+            "(0.80; it acts at 0.80 or more)",
+        ],
+    )
+    .await;
     let rows = f.decisions(run).await;
     let used: Vec<&Row> = rows.iter().filter(|row| row.4).collect();
     assert_eq!(used[0].0, "needs_person");
@@ -909,7 +929,7 @@ async fn a_choice_to_overrule_stops() {
             "Jev",
             "Developer",
             "having made a choice you may want to overrule",
-            "(0.88)",
+            "(0.88; it acts at 0.80 or more)",
         ],
     )
     .await;
@@ -981,7 +1001,11 @@ async fn a_plain_question_stops_on_the_need() {
     f.assert_stopped(
         task,
         run,
-        &["Jev", "unable to go on without an answer", "(0.80)"],
+        &[
+            "Jev",
+            "unable to go on without an answer",
+            "(0.80; it acts at 0.80 or more)",
+        ],
     )
     .await;
     let rows = f.decisions(run).await;
@@ -1153,7 +1177,7 @@ async fn the_next_agent_shown_is_the_one_passing_starts() {
     let note = f.assert_stopped(task, run, &[]).await;
     assert!(
         note.ends_with(
-            "Send an answer to Developer to give it another turn with your answer, or continue to Reviewer if the turn was finished."
+            "Send an answer to Developer to give it another turn with your answer, or continue to Reviewer if the turn was finished. How sure Jev must be is set on the Decision model card in Connectors."
         ),
         "{note}"
     );
@@ -1201,7 +1225,7 @@ async fn a_stop_before_a_person_names_no_next_agent() {
     let note = f.assert_stopped(task, review, &[]).await;
     assert!(
         note.ends_with(
-            "Send an answer to Reviewer to give it another turn with your answer, or continue if the turn was finished."
+            "Send an answer to Reviewer to give it another turn with your answer, or continue if the turn was finished. How sure Jev must be is set on the Decision model card in Connectors."
         ),
         "{note}"
     );
@@ -1334,8 +1358,16 @@ async fn a_planning_turn_that_could_not_plan_goes_to_a_person() {
         ending.contains("The turn changed no files. How did the turn end?"),
         "{ending}"
     );
-    f.assert_stopped(task, run, &["Architect", "could not be done", "(0.85)"])
-        .await;
+    f.assert_stopped(
+        task,
+        run,
+        &[
+            "Architect",
+            "could not be done",
+            "(0.85; it acts at 0.80 or more)",
+        ],
+    )
+    .await;
 }
 
 /// With no decision model a planning turn moves on and nothing is read.

@@ -9,6 +9,7 @@ import {
   type DecisionSetup,
 } from "../api";
 import ConnectDialog from "../components/ConnectDialog";
+import { DecisionBar } from "../components/DecisionBar";
 import GithubPermissions from "../components/GithubPermissions";
 import { SignInDialog } from "../components/SignInDialog";
 import { useToast } from "../components/Toast";
@@ -75,6 +76,11 @@ export function Connectors({ onOpenSettings }: { onOpenSettings?: () => void } =
       })
       .catch((problem) => setError(message(problem)))
       .finally(() => setChoosing(false));
+  };
+
+  const barSaved = (saved: DecisionSetup) => {
+    setDecision(saved);
+    setError(null);
   };
 
   useEffect(() => {
@@ -224,6 +230,15 @@ export function Connectors({ onOpenSettings }: { onOpenSettings?: () => void } =
                             ))}
                           </select>
                         </label>
+                      ) : null}
+                      {row.id === DECISION && decision?.active ? (
+                        <DecisionBar
+                          bar={decision.bar}
+                          min={decision.barMin}
+                          max={decision.barMax}
+                          onSaved={barSaved}
+                          onError={setError}
+                        />
                       ) : null}
                     </div>
                     <span className={isOn(row) ? "chip ok" : "chip"}>
