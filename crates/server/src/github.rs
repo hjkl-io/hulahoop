@@ -77,3 +77,11 @@ mod read_shapes_tests;
 #[cfg(test)]
 #[path = "github/tests/client_shapes_tests.rs"]
 mod client_shapes_tests;
+
+#[cfg(test)]
+#[path = "github/tests/hub_tests.rs"]
+mod hub_tests;
+
+#[cfg(test)]
+#[path = "github/tests/kind_tests.rs"]
+mod kind_tests;

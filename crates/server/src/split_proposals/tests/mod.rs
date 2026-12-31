@@ -29,6 +29,7 @@ fn repo(name: &str) -> Repo {
         cache_variables: String::new(),
         onboarded_at: None,
         base_empty: false,
+        hub: "github".into(),
     }
 }
 

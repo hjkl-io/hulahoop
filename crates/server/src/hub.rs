@@ -12,3 +12,6 @@ pub use types::{
     ConflictCheck, HubAccount, HubCheck, HubChecks, HubCi, HubFile, HubLineComment, HubPull,
     HubRepoInfo, HubReview, HubUser, MergeHow, MergeState,
 };
+
+#[cfg(test)]
+mod tests;
