@@ -393,3 +393,14 @@ describe("Select on a phone", () => {
     expect(bodies).toMatch(/padding-bottom:\s*var\(--safe-bottom\)/);
   });
 });
+
+// jsdom does not apply the sheet, so the cursors are read from its text.
+describe("button.link", () => {
+  it("shows a pointer, over the button reset's arrow", () => {
+    expect(rulesFor("button.link").join("\n")).toMatch(/cursor:\s*pointer/);
+  });
+
+  it("keeps the arrow while disabled", () => {
+    expect(rulesFor("button.link:disabled").join("\n")).toMatch(/cursor:\s*default/);
+  });
+});
