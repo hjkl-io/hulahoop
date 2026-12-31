@@ -4,9 +4,10 @@ use async_graphql::{Context, Object, ID};
 use uuid::Uuid;
 
 use crate::decisions::DecisionSetup;
-use crate::github::{GithubInstallation, GithubRepo};
+use crate::github::GithubInstallation;
 use crate::gql::repository::EnvironmentChoice;
 use crate::gql::{access, engine, owner_only, reads, repository};
+use crate::hub::HubRepo;
 use crate::model::*;
 use crate::models::{self, ModelOption};
 use crate::services::{AgentService, MemoryService, ProjectService, RepoService, SkillService};
@@ -21,7 +22,7 @@ pub(in crate::gql) struct SetupQueries;
 #[Object]
 impl SetupQueries {
     /// What the GitHub app can reach. Empty until an app is stored and installed.
-    async fn github_repos(&self, ctx: &Context<'_>) -> async_graphql::Result<Vec<GithubRepo>> {
+    async fn github_repos(&self, ctx: &Context<'_>) -> async_graphql::Result<Vec<HubRepo>> {
         engine(ctx)
             .github_repositories()
             .await

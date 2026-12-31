@@ -5,7 +5,7 @@ use crate::connectors::KIND_GITHUB_APP;
 use crate::engine::Engine;
 use crate::github;
 use crate::github::{Github, TokenScope};
-use crate::hub::HubError;
+use crate::hub::{http_client, HubError};
 use crate::services::personal_tokens::{NewPersonalToken, PersonalToken};
 use crate::services::{PersonalTokenService, PullRequestService};
 use anyhow::{anyhow, bail, Result};
@@ -17,7 +17,7 @@ impl Engine {
     /// A client for `token` on the server's GitHub API base, sharing the one
     /// HTTP client the engine keeps.
     pub(crate) fn github(&self, token: &str) -> Github {
-        Github::new(self.github_cache.http(), &self.github_api, token)
+        github::client(self, token)
     }
 
     /// The person's GitHub account, if they gave a token.
@@ -154,7 +154,7 @@ impl Engine {
             return Ok(None);
         };
         let token = github::installation_token_at(
-            &github::http_client(),
+            &http_client(),
             &self.github_api,
             &jwt,
             owner,

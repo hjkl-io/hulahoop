@@ -12,7 +12,7 @@ use tokio::sync;
 use tokio::sync::Notify;
 use uuid::Uuid;
 
-use crate::github::http_client;
+use crate::hub::http_client;
 use crate::moments::moment;
 
 /// What wakes the background sync before its interval is up, and which

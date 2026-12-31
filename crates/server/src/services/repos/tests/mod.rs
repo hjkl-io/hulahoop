@@ -8,6 +8,7 @@ use std::time::Duration;
 use tokio::time;
 
 mod environment_backfill;
+mod hub;
 mod onboarding_migration;
 mod recording;
 mod recordings_backfill;

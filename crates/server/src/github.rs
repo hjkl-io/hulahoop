@@ -8,15 +8,15 @@
 //! small REST client bound to one token and one API base, so a test can point it
 //! at a fake GitHub on localhost.
 
-use std::time::Duration;
-
 mod app_token;
 mod client;
 mod client_checks;
 mod client_comments;
 mod client_pulls;
 mod commits;
+mod hub;
 mod installations;
+mod kind;
 mod permissions;
 pub(crate) mod read;
 pub(crate) mod releases;
@@ -27,15 +27,15 @@ pub use app_token::{can_sign, mint_token, StoredApp};
 pub use client::Github;
 pub use installations::{
     fetch_slug, installation_ids, installations_at, list_repositories, GithubInstallation,
-    GithubRepo,
 };
+pub(crate) use kind::client;
+pub use kind::GithubKind;
 pub(crate) use permissions::level_rank;
 pub use permissions::{check_permissions, missing_permission, GithubPermission, Needed, NEEDED};
 pub use tokens::{
     agent_token_at, installation_token, installation_token_at, installation_token_by_id,
     split_remote, TokenScope,
 };
-pub use upkeep::{FailedRun, WorkflowRun};
 
 pub const PROVIDER: &str = "github";
 
@@ -43,16 +43,6 @@ pub const PROVIDER: &str = "github";
 /// set, GitHub itself otherwise.
 pub fn api_base() -> String {
     hulahoop_core::github_api()
-}
-
-/// An HTTP client with deadlines. A GitHub call that hangs would otherwise hold a
-/// sync, a merge or a person's button press for as long as the socket stays open.
-pub fn http_client() -> reqwest::Client {
-    reqwest::Client::builder()
-        .connect_timeout(Duration::from_secs(10))
-        .timeout(Duration::from_secs(30))
-        .build()
-        .unwrap_or_default()
 }
 
 #[cfg(test)]
@@ -77,3 +67,11 @@ mod read_shapes_tests;
 #[cfg(test)]
 #[path = "github/tests/client_shapes_tests.rs"]
 mod client_shapes_tests;
+
+#[cfg(test)]
+#[path = "github/tests/hub_tests.rs"]
+mod hub_tests;
+
+#[cfg(test)]
+#[path = "github/tests/kind_tests.rs"]
+mod kind_tests;

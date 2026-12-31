@@ -74,6 +74,7 @@ use crate::capacity::Report;
 use crate::decision;
 use crate::decision::{Listed, TIMEOUT};
 use crate::github;
+use crate::hub::Hubs;
 use crate::pulls::{GithubCache, SyncSignal};
 use crate::signin::Registry;
 pub(crate) use failed_turn::Ended;
@@ -158,6 +159,8 @@ pub struct Engine {
     /// and a field so a test can point one engine at its own fake GitHub without
     /// racing other tests over a process-wide variable.
     pub github_api: String,
+    /// The kinds of hub a repository can be on, by name.
+    pub hubs: Hubs,
     /// Where the decision model's API lives; a field for the same reason.
     pub decision_api: String,
     /// How long the decision model has to answer.
@@ -244,6 +247,7 @@ impl Engine {
         Self {
             db,
             github_api: hulahoop_core::github_api(),
+            hubs: Hubs::default(),
             decision_api: decision::api_base(),
             decision_timeout: TIMEOUT,
             opencode_models_url: opencode_models_url(),

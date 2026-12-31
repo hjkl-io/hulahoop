@@ -43,6 +43,8 @@ pub struct Model {
     #[sea_orm(column_type = "Text", nullable)]
     pub onboarded_at: Option<String>,
     pub base_empty: i64,
+    #[sea_orm(column_type = "Text")]
+    pub hub: String,
 }
 
 #[derive(Copy, Clone, Debug, EnumIter, DeriveRelation)]

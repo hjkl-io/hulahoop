@@ -7,7 +7,8 @@
 use crate::connectors::KIND_GITHUB_APP;
 use crate::engine::Engine;
 use crate::github;
-use crate::github::{GithubInstallation, GithubRepo, PROVIDER};
+use crate::github::{GithubInstallation, PROVIDER};
+use crate::hub::{http_client, HubRepo};
 use crate::model::Issue;
 use crate::model::*;
 use crate::services::{
@@ -28,7 +29,7 @@ impl Engine {
 
     /// The repositories this app's installation can reach. Read over the app JWT,
     /// because an installation token is already narrowed to one repository.
-    pub async fn github_repositories(&self) -> Result<Vec<GithubRepo>> {
+    pub async fn github_repositories(&self) -> Result<Vec<HubRepo>> {
         let app = self
             .stored_app(PROVIDER, KIND_GITHUB_APP)
             .await?
@@ -40,7 +41,7 @@ impl Engine {
                 )
             })?;
         let jwt = github::mint_token(&app.app_id, &app.private_key)?;
-        github::list_repositories(&github::http_client(), &jwt).await
+        github::list_repositories(&http_client(), &jwt).await
     }
 
     /// Where the app is installed, and what each installation grants against
@@ -49,7 +50,7 @@ impl Engine {
         let Some(jwt) = self.github_token().await? else {
             return Ok(Vec::new());
         };
-        github::installations_at(&github::http_client(), &self.github_api, &jwt).await
+        github::installations_at(&http_client(), &self.github_api, &jwt).await
     }
 
     // ---- workspaces ----------------------------------------------------------

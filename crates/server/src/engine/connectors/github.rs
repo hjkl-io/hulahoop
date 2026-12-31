@@ -4,6 +4,7 @@
 use crate::connectors::KIND_GITHUB_APP;
 use crate::engine::*;
 use crate::github::{TokenScope, PROVIDER};
+use crate::hub::http_client;
 use crate::services::{ConnectorService, RepoService};
 
 impl Engine {
@@ -65,17 +66,10 @@ impl Engine {
     pub async fn repo_token(&self, repo: &Repo, scope: &TokenScope) -> Option<String> {
         let (owner, name) = github::split_remote(repo.remote_url.as_deref()?)?;
         let jwt = self.github_token().await.ok().flatten()?;
-        github::installation_token_at(
-            &github::http_client(),
-            &self.github_api,
-            &jwt,
-            &owner,
-            &name,
-            scope,
-        )
-        .await
-        .map_err(|error| tracing::warn!(%error, "no repository token for this run"))
-        .ok()
+        github::installation_token_at(&http_client(), &self.github_api, &jwt, &owner, &name, scope)
+            .await
+            .map_err(|error| tracing::warn!(%error, "no repository token for this run"))
+            .ok()
     }
 
     /// The app's JWT, for job payloads and minting installation tokens. `None` when no app is stored or the
@@ -98,15 +92,7 @@ impl Engine {
     pub async fn agent_github_token(&self, repo: Option<&Repo>) -> Option<String> {
         let (owner, name) = github::split_remote(repo?.remote_url.as_deref()?)?;
         let jwt = self.github_token().await.ok().flatten()?;
-        match github::agent_token_at(
-            &github::http_client(),
-            &self.github_api,
-            &jwt,
-            &owner,
-            &name,
-        )
-        .await
-        {
+        match github::agent_token_at(&http_client(), &self.github_api, &jwt, &owner, &name).await {
             Ok(token) => Some(token),
             Err(error) => {
                 tracing::warn!("no GitHub token for the agent on {owner}/{name}: {error:#}");

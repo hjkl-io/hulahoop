@@ -9,7 +9,7 @@
 use super::fake_upkeep::{workflow_run, Refusal};
 use super::upkeep::{linked, rerun, row, set_ci, FAILED_RUN, HEAD};
 use super::*;
-use crate::github::WorkflowRun;
+use crate::hub::CiRun;
 use crate::pulls::rerun_wait::{seen, stays, Seen};
 use chrono::Duration as Span;
 
@@ -247,7 +247,7 @@ async fn the_wait_survives_a_restart() {
 /// D2: what a read of the run means for the attempt that failed.
 #[test]
 fn a_read_run_is_started_finished_or_not_shown() {
-    let run = |attempt, completed| WorkflowRun { attempt, completed };
+    let run = |attempt, completed| CiRun { attempt, completed };
     assert_eq!(seen(1, Some(&run(2, false))), Seen::Started);
     assert_eq!(seen(1, Some(&run(1, false))), Seen::Started);
     assert_eq!(seen(1, Some(&run(2, true))), Seen::Finished);
