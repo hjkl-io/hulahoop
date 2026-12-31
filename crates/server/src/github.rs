@@ -75,3 +75,7 @@ mod hub_tests;
 #[cfg(test)]
 #[path = "github/tests/kind_tests.rs"]
 mod kind_tests;
+
+#[cfg(test)]
+#[path = "github/tests/issues_tests.rs"]
+mod issues_tests;

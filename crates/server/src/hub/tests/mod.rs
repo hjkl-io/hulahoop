@@ -2,6 +2,7 @@
 
 mod bare;
 mod boundary;
+mod issues;
 mod memory;
 mod memory_world;
 mod open_to_merge;
