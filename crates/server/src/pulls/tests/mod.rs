@@ -434,7 +434,7 @@ async fn status(
     (StatusCode::OK, Json(status))
 }
 
-async fn fake_github(fake: Shared) -> String {
+pub(crate) async fn fake_github(fake: Shared) -> String {
     let app = axum::Router::new()
         .route("/user", get(user))
         .route("/repos/{owner}/{repo}", get(repo))

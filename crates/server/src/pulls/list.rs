@@ -8,6 +8,8 @@ use crate::engine::Engine;
 use crate::services::{PullRequestService, RepoService, SettingService};
 use anyhow::Result;
 use chrono::{DateTime, Utc};
+use std::collections::hash_map::Entry;
+use std::collections::HashMap;
 use uuid::Uuid;
 
 impl Engine {
@@ -71,38 +73,34 @@ impl Engine {
     /// is what GitHub asked the person to review, plus agents' pull requests
     /// nobody has reviewed yet, since an app cannot ask for a reviewer.
     pub async fn pull_requests(&self, filter: PullRequestFilter) -> Result<Vec<PullRequest>> {
-        let me = self.token_row(PROVIDER).await?.map(|row| row.login);
-        let bot = self.app_bot_login().await;
-        let rows = PullRequestService::new(&self.db).linked().await?;
-        let pulls = rows
+        let hubs: HashMap<Uuid, String> = self
+            .linked_repos()
+            .await?
             .into_iter()
-            .map(|row| row.into_pull(me.as_deref(), bot.as_deref()));
-        Ok(pulls
-            .filter(|pull| {
-                let open = pull.state == "open";
-                match filter {
-                    PullRequestFilter::Open => open,
-                    PullRequestFilter::NeedsMyReview => {
-                        let mine = me
-                            .as_deref()
-                            .is_some_and(|me| me.eq_ignore_ascii_case(&pull.author_login));
-                        open && !pull.draft
-                            && !mine
-                            && (pull.review_requested_from_me
-                                || (pull.review_state == ReviewState::ReviewRequested
-                                    && (pull.by_agent || pull.changes_requested > 0)))
-                    }
-                    PullRequestFilter::Mine => {
-                        open && me
-                            .as_deref()
-                            .is_some_and(|me| me.eq_ignore_ascii_case(&pull.author_login))
-                    }
-                    PullRequestFilter::ByAgents => open && pull.by_agent,
-                    PullRequestFilter::FailingCi => open && pull.ci_state == CiState::Failing,
-                    PullRequestFilter::Merged => pull.merged,
-                }
-            })
-            .collect())
+            .map(|repo| (repo.id, repo.hub))
+            .collect();
+        let rows = PullRequestService::new(&self.db).linked().await?;
+        let mut logins = HashMap::new();
+        let mut pulls = Vec::new();
+        for row in rows {
+            let hub = hubs.get(&row.repo_id).map_or(PROVIDER, String::as_str);
+            let (me, bot) = match logins.entry(hub) {
+                Entry::Occupied(known) => known.into_mut(),
+                Entry::Vacant(unknown) => unknown.insert(self.logins_on(hub).await?),
+            };
+            let pull = row.into_pull(me.as_deref(), bot.as_deref());
+            if selected(filter, &pull, me.as_deref()) {
+                pulls.push(pull);
+            }
+        }
+        Ok(pulls)
+    }
+
+    /// The person's login and Hulahoop's own on the kind of hub called `hub`,
+    /// each when it is known.
+    async fn logins_on(&self, hub: &str) -> Result<(Option<String>, Option<String>)> {
+        let me = self.token_row(hub).await?.map(|row| row.login);
+        Ok((me, self.app_bot_login(hub).await))
     }
 
     /// When the last sync finished.
@@ -129,11 +127,32 @@ impl Engine {
         repo_id: Uuid,
         number: i64,
     ) -> Result<Option<PullRequest>> {
-        let me = self.token_row(PROVIDER).await?.map(|row| row.login);
-        let bot = self.app_bot_login().await;
+        let repo = self.linked_repo(repo_id).await?;
+        let hub = repo.as_ref().map_or(PROVIDER, |repo| repo.hub.as_str());
+        let (me, bot) = self.logins_on(hub).await?;
         let row = PullRequestService::new(&self.db)
             .find(repo_id, number)
             .await?;
         Ok(row.map(|row| row.into_pull(me.as_deref(), bot.as_deref())))
+    }
+}
+
+/// Whether `filter` shows `pull` to the person whose login on its hub is `me`.
+fn selected(filter: PullRequestFilter, pull: &PullRequest, me: Option<&str>) -> bool {
+    let open = pull.state == "open";
+    let mine = me.is_some_and(|me| me.eq_ignore_ascii_case(&pull.author_login));
+    match filter {
+        PullRequestFilter::Open => open,
+        PullRequestFilter::NeedsMyReview => {
+            open && !pull.draft
+                && !mine
+                && (pull.review_requested_from_me
+                    || (pull.review_state == ReviewState::ReviewRequested
+                        && (pull.by_agent || pull.changes_requested > 0)))
+        }
+        PullRequestFilter::Mine => open && mine,
+        PullRequestFilter::ByAgents => open && pull.by_agent,
+        PullRequestFilter::FailingCi => open && pull.ci_state == CiState::Failing,
+        PullRequestFilter::Merged => pull.merged,
     }
 }
