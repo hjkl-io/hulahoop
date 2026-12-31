@@ -30,7 +30,7 @@ rustPlatform.buildRustPackage {
   # material is often handed to it as a zip archive.
   postInstall = ''
     wrapProgram $out/bin/hulahoop \
-      --prefix PATH : ${lib.makeBinPath ([ jujutsu git direnv unzip ] ++ lib.optionals stdenv.isLinux [ bubblewrap ])}
+      --prefix PATH : ${lib.makeBinPath ([ jujutsu git direnv unzip ] ++ lib.optionals stdenv.hostPlatform.isLinux [ bubblewrap ])}
   '';
 
   meta = {
