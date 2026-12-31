@@ -198,6 +198,7 @@ The server says GitHub in these on any hub:
 | "Merged as … on github. …" | `finish.rs` |
 | "GitHub could not be asked about pull request …", "github reports … merged but names no revision", "Pull request … is still open on GitHub. …" | `finish.rs` |
 | "no GitHub app is connected" | `gql/repository.rs` |
+| "GitHub is not connected. Connect it in Connectors." | `issue_sync/setting.rs` |
 | "no usable GitHub app is stored. …" | `tenancy.rs` |
 | The descriptions of the project list and the pull request tools | `mcp/tools.rs`, `mcp/pull_action_tools.rs` |
 
@@ -211,6 +212,7 @@ The app says it in these places:
 | The conflict check that has no answer | `components/PullRequestChips.tsx` |
 | The state of a pending line comment | `components/DiffView.tsx` |
 | Searching for a repository, and where its description comes from | `components/ProjectDialog.tsx` |
+| The line under "Sync issues", and the title of a project card's sync icon | `components/RepoIssueSync.tsx`, `screens/Misc.tsx` |
 
 Sentences about the App, its permissions and releases mean GitHub itself. They
 are in `connectors.rs`, `engine/notes.rs`, `engine/connectors/setting.rs`,

@@ -4,8 +4,8 @@
 
 use super::{
     activity_tools, artifact_tools, ask_tools, branch_tools, change_tools, checklist_tools,
-    comment_resume_tools, decision_tools, folder_tools, link_tools, marker_tools, note_tools,
-    proposal_tools, pull_action_tools, pull_request_tools, release_tools, report_tools,
+    comment_resume_tools, decision_tools, folder_tools, issue_sync_tools, link_tools, marker_tools,
+    note_tools, proposal_tools, pull_action_tools, pull_request_tools, release_tools, report_tools,
     repository_tools, return_tools, room_tools, routine_tools, split_tools, turn_tools,
 };
 use anyhow::{anyhow, Result};
@@ -207,7 +207,7 @@ static TOOLS: &[Tool] = &[
         name: "list_projects",
         kind: Kind::Person,
         when: When::Always,
-        about: "List a workspace's projects, each with its repositories: GitHub name, base, whether the base has no files yet and why the last fetch failed.",
+        about: "List a workspace's projects, each with its repositories: GitHub name, base, whether the base has no files yet, why the last fetch failed and how its issues are synced.",
         params: &[WORKSPACE],
     },
     Tool {
@@ -359,6 +359,7 @@ fn offered(kind: Kind, choosing: bool) -> impl Iterator<Item = &'static Tool> {
         .chain(split_tools::TOOLS)
         .chain(turn_tools::TOOLS)
         .chain(decision_tools::TOOLS)
+        .chain(issue_sync_tools::TOOLS)
         .chain(comment_resume_tools::TOOLS)
         .chain(marker_tools::TOOLS)
         .chain(ask_tools::TOOLS)

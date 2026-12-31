@@ -1,5 +1,6 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { useState } from "react";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { IssueSummary, Project, Repo, Workspace } from "../api";
 
@@ -79,6 +80,27 @@ function setup(shown: Project | null) {
     />,
   );
   return onClose;
+}
+
+/** The dialog as the Projects screen shows it: a reload gives it what the server has by then. */
+function setupReloading(shown: Project | null, before: Project[], after: Project[], shownAfter: Project | null) {
+  const onClose = vi.fn();
+  function Screen() {
+    const [reloaded, setReloaded] = useState(false);
+    return (
+      <ProjectDialog
+        workspace={workspace}
+        project={reloaded ? shownAfter : shown}
+        projects={reloaded ? after : before}
+        issues={[]}
+        reload={async () => setReloaded(true)}
+        notify={vi.fn()}
+        onClose={onClose}
+      />
+    );
+  }
+  render(<Screen />);
+  return { onClose };
 }
 
 /** The row of the linked repository called `name`. */
@@ -207,5 +229,39 @@ describe("ProjectDialog, saving Sync issues", () => {
     expect(api.createProject).toHaveBeenCalledTimes(1);
     expect(api.setRepoIssueSync.mock.calls).toEqual([["n-web", "inbound"]]);
     expect(order(api.createProject)).toBeLessThan(order(api.setRepoIssueSync));
+  });
+
+  it("does not add a repository again when its mode was refused and Save is pressed again", async () => {
+    api.setRepoIssueSync.mockRejectedValueOnce(new Error("refused"));
+    const before = project(repo("r1", "api", "off"));
+    const after = project(repo("r1", "api", "off"), { ...repo("r-new", "tools", "off"), remoteUrl: "/srv/tools" });
+    const { onClose } = setupReloading(before, [before], [after], after);
+    await linkLocal("/srv/tools");
+    await choose("tools", "Inbound only");
+    await userEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    await screen.findByRole("alert");
+    await choose("tools", "Off");
+    await save(onClose);
+    expect(api.addRepo).toHaveBeenCalledTimes(1);
+    expect(api.setRepoIssueSync.mock.calls).toEqual([["r-new", "inbound"]]);
+  });
+
+  it("does not create a project again when a mode was refused and Save is pressed again", async () => {
+    api.createProject.mockResolvedValue({ id: "p1", repos: [{ id: "n-api", name: "api" }] });
+    api.setRepoIssueSync.mockRejectedValueOnce(new Error("refused"));
+    const made = { ...project({ ...repo("n-api", "api", "off"), remoteUrl: "/srv/api" }), name: "Shop", prefix: "SHO" };
+    const { onClose } = setupReloading(null, [], [made], null);
+    fireEvent.change(screen.getByLabelText("Name"), { target: { value: "Shop" } });
+    await linkLocal("/srv/api");
+    await choose("api", "Inbound only");
+    await userEvent.click(screen.getByRole("button", { name: "Create project" }));
+    expect((await screen.findByRole("alert")).textContent).toBe("refused");
+    await save(onClose);
+    expect(api.createProject).toHaveBeenCalledTimes(1);
+    expect(api.addRepo).not.toHaveBeenCalled();
+    expect(api.setRepoIssueSync.mock.calls).toEqual([
+      ["n-api", "inbound"],
+      ["n-api", "inbound"],
+    ]);
   });
 });

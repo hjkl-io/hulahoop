@@ -7,6 +7,7 @@ import {
   loadGithubRepos,
   setBaseBookmark,
   setProjectPrefix,
+  setRepoIssueSync,
   unlinkRepo,
   updateProject,
   type GithubRepo,
@@ -16,9 +17,10 @@ import {
 } from "../api";
 import Icon from "../Icon";
 import { deriveKey, firstUnusedColor, PROJECT_COLORS, validateKey } from "../projectStats";
-import { isLinked, linkedCount, linkOrRestore, restoreAt, unlinkAt, type DraftRepo } from "../repoLinks";
+import { isLinked, linkedCount, linkOrRestore, restoreAt, syncChanges, unlinkAt, withCreatedIds, type DraftRepo } from "../repoLinks";
 import { githubRepoEmpty } from "../repoState";
 import { closeModal } from "../useModal";
+import { RepoIssueSync, RepoIssueSyncHint } from "./RepoIssueSync";
 import { RepoNote } from "./RepoNote";
 import { RemovedRepo, UnlinkButton } from "./RepoUnlink";
 
@@ -39,7 +41,7 @@ const repoName = (url: string) => url.trim().split("/").filter(Boolean).pop()?.r
  */
 export default function ProjectDialog({
   workspace,
-  project,
+  project: opened,
   projects,
   issues,
   reload,
@@ -58,6 +60,9 @@ export default function ProjectDialog({
 }) {
   const ids = { name: useId(), key: useId(), keyHint: useId() };
   const dialog = useRef<HTMLDialogElement>(null);
+  /** Set when the project was created and a later step of Save failed: the dialog goes on as its settings. */
+  const [createdId, setCreatedId] = useState<string | null>(null);
+  const project = opened ?? projects.find((entry) => entry.id === createdId) ?? null;
   const others = useMemo(() => projects.filter((entry) => entry.id !== project?.id), [projects, project]);
   const locked = project !== null && issues.some((issue) => issue.projectId === project.id);
   const [name, setName] = useState(project?.name ?? "");
@@ -71,6 +76,7 @@ export default function ProjectDialog({
       remoteUrl: repo.remoteUrl ?? "",
       baseBookmark: repo.baseBookmark,
       description: repo.description ?? "",
+      issueSync: repo.issueSync ?? "off",
     })) ?? [],
   );
   const [tried, setTried] = useState(false);
@@ -105,16 +111,32 @@ export default function ProjectDialog({
     const title = name.trim();
     try {
       if (project) await saveChanges(project, title);
-      else await createProject(workspace.id, { name: title, prefix: key, color, repos });
+      else await create(title);
       await reload();
       notify(project ? `Saved “${title}”` : `Created project “${title}”`);
       onClose();
     } catch (cause) {
-      // An edit can fail after earlier ones landed; show where things stand.
-      if (project) await reload().catch(() => undefined);
+      // A step can fail after earlier ones landed; show where things stand.
+      await reload().catch(() => undefined);
       setError(cause instanceof Error ? cause.message : String(cause));
       setBusy(false);
     }
+  }
+
+  async function create(title: string) {
+    const made = await createProject(workspace.id, { name: title, prefix: key, color, repos });
+    const linked = withCreatedIds(repos, made.repos);
+    try {
+      await sendSyncChanges(linked, made.repos);
+    } catch (cause) {
+      setCreatedId(made.id);
+      setRepos(linked);
+      throw cause;
+    }
+  }
+
+  async function sendSyncChanges(drafts: DraftRepo[], stored: { id: string; issueSync?: string }[]) {
+    for (const { id, mode } of syncChanges(drafts, stored)) await setRepoIssueSync(id, mode);
   }
 
   async function saveChanges(current: Project, title: string) {
@@ -124,11 +146,15 @@ export default function ProjectDialog({
       const entry = repos.find((draft) => draft.id === repo.id);
       if (!entry || entry.removed) await unlinkRepo(repo.id);
     }
-    for (const repo of repos) {
+    const linked = [...repos];
+    for (const [index, repo] of repos.entries()) {
       if (repo.removed) continue;
       const before = current.repos.find((entry) => entry.id === repo.id);
       if (!before) {
         const id = await addRepo(current.id, repo);
+        // Kept, so that saving again after a later step failed does not add it twice.
+        linked[index] = { ...repo, id };
+        setRepos([...linked]);
         // An untouched description is left for the first fetch to seed.
         if (repo.description.trim()) await setRepoDescription(id, repo.description);
         continue;
@@ -136,6 +162,7 @@ export default function ProjectDialog({
       if (before.baseBookmark !== repo.baseBookmark) await setBaseBookmark(before.id, repo.baseBookmark);
       if ((before.description ?? "") !== repo.description) await setRepoDescription(before.id, repo.description);
     }
+    await sendSyncChanges(linked, current.repos);
   }
 
   return (
@@ -300,7 +327,7 @@ function RepoLinker({
 
   /** Links a GitHub repository at once; the note about an empty one follows when GitHub answers. */
   function linkGithub(entry: GithubRepo) {
-    link({ name: entry.name, remoteUrl: entry.cloneUrl, baseBookmark: entry.defaultBranch, description: "" });
+    link({ name: entry.name, remoteUrl: entry.cloneUrl, baseBookmark: entry.defaultBranch, description: "", issueSync: "off" });
     githubRepoEmpty(entry.fullName)
       .then((empty) => empty && setEmptyUrls((urls) => [...urls, entry.cloneUrl]))
       .catch(() => undefined);
@@ -315,10 +342,12 @@ function RepoLinker({
     onChange(unlinkAt(repos, index));
   }
 
-  /** Why the server would refuse to unlink a saved repository; one linked in this dialog has none. */
-  const refusalOf = (repo: DraftRepo) => self?.repos.find((entry) => entry.id === repo.id)?.unlinkRefusal;
-  /** Why a saved repository's last fetch failed. */
-  const problemOf = (repo: DraftRepo) => self?.repos.find((entry) => entry.id === repo.id)?.fetchProblem;
+  /** The repository as the server has it; one linked in this dialog has none until Save. */
+  const storedOf = (repo: DraftRepo) => self?.repos.find((entry) => entry.id === repo.id);
+  const syncOf = (repo: DraftRepo) => {
+    const stored = storedOf(repo);
+    return { mode: repo.issueSync, saved: stored?.issueSync ?? "off", problem: stored?.issueSyncProblem };
+  };
 
   async function fetchBase(id: string) {
     setFetchState("Fetching…");
@@ -352,16 +381,18 @@ function RepoLinker({
                 >
                   {repo.name}
                 </button>
-                <UnlinkButton name={repo.name} refusal={refusalOf(repo)} onUnlink={() => unlink(index)} />
+                <RepoIssueSync {...syncOf(repo)} onChange={(issueSync) => edit(index, { issueSync })} />
+                <UnlinkButton name={repo.name} refusal={storedOf(repo)?.unlinkRefusal} onUnlink={() => unlink(index)} />
               </div>
             )}
             {repo.removed ? null : (
               <RepoNote
                 empty={!repo.id && emptyUrls.includes(repo.remoteUrl)}
                 base={repo.baseBookmark}
-                problem={problemOf(repo)}
+                problem={storedOf(repo)?.fetchProblem}
               />
             )}
+            {repo.removed ? null : <RepoIssueSyncHint {...syncOf(repo)} />}
             {open === repo.remoteUrl && !repo.removed ? (
               <div className="pj-repo-more">
                 <p className="pj-hint truncate">{repo.remoteUrl}</p>
@@ -449,7 +480,9 @@ function RepoLinker({
             <button
               type="button"
               disabled={!local.trim() || linked(local.trim())}
-              onClick={() => link({ name: repoName(local), remoteUrl: local.trim(), baseBookmark: "main", description: "" })}
+              onClick={() =>
+                link({ name: repoName(local), remoteUrl: local.trim(), baseBookmark: "main", description: "", issueSync: "off" })
+              }
             >
               Add
             </button>

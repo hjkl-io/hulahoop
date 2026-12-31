@@ -78,8 +78,9 @@ person taken out of a workspace mid-question is refused on the next call.
   recorded as a failed call. The `asked_only` tools are `mark_task`,
   `rerun_failed_checks`, `update_branch`, `create_routine`,
   `update_routine`, `stop_routine`, `start_routine`, `delete_routine`,
-  `set_time_zone`, `set_decision_bar`, `save_note`, `forget_note`,
-  `draft_release`, `update_release`, `delete_release` and `write_release_notes`.
+  `set_time_zone`, `set_decision_bar`, `set_issue_sync`, `save_note`,
+  `forget_note`, `draft_release`, `update_release`, `delete_release` and
+  `write_release_notes`.
 - A release's notes writer is a Lumi job too (its payload has
   `release_notes`). Its token lists only `list_releases`, `read_release`,
   `preview_release`, `read_task` and `read_comments`; any other tool is
@@ -114,6 +115,7 @@ id, never by key, so it cannot land on a task of another workspace.
 | `move_task` | `move_task` back to the status it had |
 | `add_after` / `remove_after` | the other one, same two tasks |
 | `archive_note` | `archive_note` with the opposite `archived` |
+| `set_issue_sync` | `set_issue_sync` with the mode before |
 | `save_note` | `forget_note` of the note it wrote; a note it replaced is live again |
 
 No other tool offers one; a tool whose changes are never undone
@@ -127,6 +129,7 @@ An Undo is offered only when the call changed something it can restore:
 - `add_after`: only when the link was not there before.
 - `remove_after`: not when the removal started a run.
 - `archive_note`: only when the note's archived state changed.
+- `set_issue_sync`: only when the mode changed.
 - `save_note`: not when the outcome is `already_saved`, which wrote nothing.
 
 `undoLumiAction(callId: UUID!): LumiAction!` runs the stored call as the
@@ -754,7 +757,7 @@ with a request for the id.
 
 | Tool | Arguments (required in **bold**) | Result |
 | --- | --- | --- |
-| `list_projects` | `workspace` | `{"projects": [{"id", "name", "prefix", "repositories": [{"id", "name", "full_name", "base", "empty", "problem"}]}]}`; a repository's `id` is what `list_releases` and `preview_release` take; its `full_name` is `owner/name` on GitHub, else null; `empty` is true while its base has no files; `problem` is why its newest finished fetch failed, else null |
+| `list_projects` | `workspace` | `{"projects": [{"id", "name", "prefix", "repositories": [{"id", "name", "full_name", "base", "empty", "problem", "issue_sync"}]}]}`; a repository's `id` is what `list_releases` and `preview_release` take; its `full_name` is `owner/name` on GitHub, else null; `empty` is true while its base has no files; `problem` is why its newest finished fetch failed, else null; `issue_sync` is how its issues are synced, `off` or `inbound` |
 | `list_tasks` | `workspace`, `project` (id), `status`, `include_done` (bool, default false), `ready` (bool) | `{"tasks": [{"id", "key", "title", "status", "priority", "project", "updated_at", "ready", "lumi_asks"}]}`, newest first; `lumi_asks` is true while Lumi's question waits on the task. `ready` is in a task's object only while it is in `backlog`. Given, `ready` keeps only tasks in `backlog` in that state (`true` Ready, `false` Unplanned); `project`, `status` and `include_done` still apply, so `status: todo` with `ready: true` is empty. Left out, every task is listed |
 | `read_task` | **`task`** | as the run tool |
 | `read_comments` | **`task`**, `since` | as the run tool |
@@ -790,6 +793,7 @@ with a request for the id.
 | `pass_turn` | **`task`** | `{"key", "status"}`; says a turn the decision model stopped was finished: the person's comment "Passed: the turn was finished." answers the stop's note, the task returns to the status it left and goes on to the next agent, as it would have had the reading not stopped it. Refused with "this task is not waiting on a reading of a turn" unless the task is Blocked on the server's note about a succeeded turn a reading stopped; a failed run, an agent's question or any other block is refused. To give the agent another turn instead, use `answer_question` |
 | `read_decision_model` | none | `{"active", "source", "model", "bar", "bar_min", "bar_max"}`: whether a decision model is in use, who serves it (`openrouter` or `opencode-go`), the model that source would ask (`null` when none was chosen), how sure it must be of a reading before Hulahoop acts on it, and the range that may be set. Never a key |
 | `set_decision_bar` | **`bar`** (number, 0.50 to 0.99) | as `read_decision_model`, read back; sets how sure the decision model must be, as the Decision model card in Connectors does (`setDecisionBar`). Kept to two decimals on the connection of the chosen source, and in force from the next reading. Owner only: anyone else is refused with "only an owner can do that". Refused outside the range with "how sure the decision model must be is a number from 0.50 to 0.99; {given} is outside it", and with "connect a decision model before setting how sure it must be" when the chosen source is not connected. Undone by the former bar |
+| `set_issue_sync` | **`repository`** (its id), **`mode`** (`off` or `inbound`) | `{"repository", "name", "issue_sync"}`; sets how a repository's issues are synced, as "Sync issues" in the project dialog does (`setRepoIssueSync`). `inbound` means new issues become Backlog tasks and nothing goes back to GitHub; the sync itself is not built yet, so today the mode is only stored. `off` keeps every link a task has. Owner only: anyone else is refused with "only an owner can do that". An unknown id is "repository {id} not found". `inbound` on a repository whose remote is not on a code hub is refused with "`{name}` has no remote on a code hub, so it has no issues to sync." `asked_only`: Lumi calls it only when a person asked in the conversation. Undone by the former mode; setting the mode it has offers no Undo |
 | `mark_task` | **`task`**, **`as`** (`ready` or `unplanned`) | `{"key", "ready"}`; marks a task in Backlog Ready (a person's judgement that the description is good enough to work from) or Unplanned. Nothing that starts work reads it, and it is kept when the task leaves Backlog and returns. Marking the state the task has succeeds. A task in any other status is refused: "<KEY> is <Status>; only a task in Backlog is marked Ready or Unplanned." `asked_only`: Lumi calls it only when a person asked in the conversation. It offers no Undo, and is not listed as one that cannot be undone |
 | `ask_person` | **`task`**, **`question`** (at most 4096 bytes) | `{"id", "key", "created_at"}`; Lumi only: leaves the question on the task as Lumi's comment, and it waits in the Inbox as "Lumi asks · KEY" until a person answers. The task's status stays and no run starts. Refused for any caller but Lumi ("only Lumi asks through the Inbox; use comment to write on a task"), when blank ("a question needs words") or too long ("a question is at most 4096 bytes"), on a finished task ("<KEY> is finished; Lumi asks only about a task that is still open"), and while another of Lumi's questions is open on the task ("Lumi already has a question open on <KEY>, asked <time>: "<the question>". It waits in the Inbox; read_comments shows the answer once there is one."); a refused question leaves no comment. Not asked-only, so a routine may ask |
 | `answer_lumi` | **`task`**, **`answer`** | `{"key", "comment"}`; as the Inbox's Answer box: the answer is stored as written as the caller's comment answering the question (`answers_comment_id`), its mentions act as in any comment, and the question closes. The task's status stays and no run starts. Refused for Lumi ("Lumi does not answer its own question"), when blank ("an answer needs words"), and when no question is open ("Lumi has no open question on <KEY>"). A plain `comment` does not close the question |
@@ -1209,7 +1213,8 @@ that needs a reason and is done with `abandon_task`, which calls the same code
 as the desktop's Abandon button.
 
 The routine tools act only on a routine of a workspace the caller is a member
-of, and `set_time_zone` only for an owner of the workspace.
+of, and `set_time_zone` only for an owner of the workspace. `set_issue_sync` acts
+only for an owner of the workspace the repository belongs to.
 
 `list_artifacts` and `read_artifact` only read. A milestone, project, task or
 artifact outside the caller's workspaces is "no such milestone", "no such

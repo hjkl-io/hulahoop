@@ -8,8 +8,8 @@ use super::run_tools::{comments_json, task_json};
 use super::tools::Args;
 use super::{
     activity_tools, artifact_tools, ask_tools, change_tools, checklist_tools, comment_resume_tools,
-    decision_tools, link_tools, marker_tools, note_tools, proposal_tools, pull_action_tools,
-    report_tools, routine_tools, split_tools, turn_tools, updates_tools,
+    decision_tools, issue_sync_tools, link_tools, marker_tools, note_tools, proposal_tools,
+    pull_action_tools, report_tools, routine_tools, split_tools, turn_tools, updates_tools,
 };
 use super::{undo, Touched};
 use crate::auth;
@@ -94,6 +94,9 @@ pub(super) async fn call(
         }
         other if decision_tools::offers(other) => {
             decision_tools::call(engine, user, other, args, touched).await
+        }
+        other if issue_sync_tools::offers(other) => {
+            issue_sync_tools::call(engine, user, other, args, touched).await
         }
         other if marker_tools::offers(other) => {
             marker_tools::call(engine, user, other, args, touched).await

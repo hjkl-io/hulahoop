@@ -71,7 +71,7 @@ pub const NEEDED: [Needed; 8] = [
         "issues",
         "Issues",
         "read",
-        "Agents reading issues and pull request comments",
+        "Bringing a repository's issues in as tasks, and agents reading issues and pull request comments",
     ),
     needed(
         "actions",

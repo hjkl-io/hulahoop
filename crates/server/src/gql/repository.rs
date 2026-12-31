@@ -97,6 +97,20 @@ impl Repo {
             .await?)
     }
 
+    /// How its issues are synced: `off` or `inbound`.
+    async fn issue_sync(&self, ctx: &Context<'_>) -> async_graphql::Result<String> {
+        let mode = RepoService::new(&engine(ctx).db)
+            .issue_sync(self.id)
+            .await?;
+        Ok(mode.as_str().to_string())
+    }
+
+    /// Why its issues could not be read, whatever `issueSync` is; `null` when
+    /// nothing stands in the way.
+    async fn issue_sync_problem(&self, ctx: &Context<'_>) -> async_graphql::Result<Option<String>> {
+        Ok(engine(ctx).issue_sync_problem(self).await?)
+    }
+
     /// The folders on the runner's machine its runs may read, whatever their
     /// state, oldest first.
     async fn tool_folders(&self, ctx: &Context<'_>) -> async_graphql::Result<Vec<ToolFolder>> {

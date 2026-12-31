@@ -24,6 +24,7 @@ mod finish;
 pub mod github;
 pub mod gql;
 pub mod hub;
+pub mod issue_sync;
 pub mod lumi;
 pub mod mcp;
 pub mod mentions;
