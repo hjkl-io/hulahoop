@@ -170,9 +170,10 @@ impl Engine {
         Ok(Some(self.hub(repo, &token)?))
     }
 
-    /// The login the App's own pull requests are authored by, when it is known.
-    pub(super) async fn app_bot_login(&self) -> Option<String> {
-        let kind = self.hubs.get(PROVIDER).ok()?;
+    /// The login Hulahoop's own pull requests are authored by on the kind of
+    /// hub called `hub`, when it is known.
+    pub(super) async fn app_bot_login(&self, hub: &str) -> Option<String> {
+        let kind = self.hubs.get(hub).ok()?;
         kind.login(self).await.ok()??.bot_login()
     }
 

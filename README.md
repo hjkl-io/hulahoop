@@ -202,6 +202,19 @@ tests/e2e/loop.sh       # a whole task through the workflow with a scripted agen
 | `apps/desktop` | The desktop app, Tauri 2 and React. |
 | `nix/` | The package, the NixOS module and its VM test. |
 
+### Adding a code hub
+
+GitHub is the only code hub today. In the server, a new one implements the
+traits `Hub`, `HubKind` and `HubLogin` from `crates/server/src/hub.rs` in a
+module of its own, as `crates/server/src/github/` does, and is registered in
+`Hubs::default()` (`crates/server/src/hub/registry.rs`). The runner's side, a
+trait `HostHub` chosen by `host_hub`, is coming and is not in the tree yet.
+
+Requesting reviewers (`ReviewerRequests`) and check details (`CheckDetails`)
+are optional: `crates/server/src/hub/tests/open_to_merge.rs` runs a task from
+open to merge on a hub with neither. [docs/HUBS.md](docs/HUBS.md) lists every
+operation, the words a hub maps its own onto, and what still says GitHub.
+
 ## Documentation
 
 | Document | What it covers |
@@ -212,6 +225,7 @@ tests/e2e/loop.sh       # a whole task through the workflow with a scripted agen
 | [docs/SANDBOX.md](docs/SANDBOX.md) | What a run can read and write |
 | [docs/AUTH.md](docs/AUTH.md) | Users, sign-in and tokens |
 | [docs/CONNECTORS.md](docs/CONNECTORS.md) | GitHub, agent logins and the decision model |
+| [docs/HUBS.md](docs/HUBS.md) | Code hubs: what a new one implements and what still says GitHub |
 | [docs/DECISION-INVENTORY.md](docs/DECISION-INVENTORY.md) | Every decision made by keyword, marker or fixed rule, and which ones go to the decision model |
 | [docs/DATA-MODEL.md](docs/DATA-MODEL.md) | Workspaces, projects, repositories and where a run works |
 | [AGENTS.md](AGENTS.md) and [docs/CODE-STANDARDS.md](docs/CODE-STANDARDS.md) | The rules for changing this code, and the reason for each |

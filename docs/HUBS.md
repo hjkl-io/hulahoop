@@ -1,0 +1,221 @@
+# Code hubs
+
+What a new code hub implements, what it may leave out, and what in Hulahoop
+still says GitHub.
+
+## What a hub is
+
+A code hub is the service that holds a repository, its pull requests, their
+reviews, checks and comments. The server reaches one through three traits in
+`crates/server/src/hub.rs`: `HubKind` is the kind of hub, `HubLogin` is
+Hulahoop's own identity there, and `Hub` is the hub as one token sees it. Two
+more, `ReviewerRequests` and `CheckDetails`, are for hubs that can do what they
+say. GitHub is the only hub today: `crates/server/src/github/hub.rs` implements
+`Hub` and both optional traits, `crates/server/src/github/kind.rs` the other
+two.
+
+`Hubs` in `crates/server/src/hub/registry.rs` holds every kind the server
+knows, by `HubKind::name`. That name is what a row holds: `repos.hub` says
+which hub a repository is on, and `personal_tokens.provider` which hub a
+person's token is for. The server asks a repository's own hub, never a fixed
+one.
+
+## The operations
+
+| Operation | Served by | Optional |
+| --- | --- | --- |
+| Connect and list repositories | `HubKind::login`, `HubKind::client`, `HubKind::split_remote`, `HubLogin::repositories`, `Hub::account`, `Hub::repo_info`, `Hub::has_commits`, `Hub::can_list_pulls` | no |
+| Scoped credential | `HubLogin::token` with a `TokenUse` (`Clone`, `Repository`, `Agent`), no wider than the use needs; `HubLogin::job_grant`, what a runner job is given to act as the login | no |
+| Open a pull request, push | The runner's `open_pr` job. The server puts the hub's name (`hub`) and the login's grant (`pull_request.app_token`) in the job's spec. The runner's own interface, `HostHub`, is coming and is not in the tree yet; until then the runner talks to GitHub only | no |
+| Read | `Hub::recent_pulls`, `open_pulls`, `pull`, `files`, `reviews`, `line_comments`, `unresolved_comments`, `behind_by`, `branch_exists`; `HubLogin::bot_login` tells which pull requests are Hulahoop's own | `bot_login` may answer `None` |
+| Review | `Hub::review`, a verdict and its line comments together | no |
+| Request reviewers | `ReviewerRequests::request_reviewers`, offered through `Hub::reviewer_requests` | yes |
+| Checks | `Hub::checks`; `Hub::failed_ci_runs`, `ci_run` and `rerun_failed` to run failed ones again | no |
+| Notes a check left on lines | `CheckDetails::check_notes`, offered through `Hub::check_details` | yes |
+| Merge | `Hub::merge`, `update_branch`, `delete_branch` | no |
+| Learn about changes | No hub method. The server polls: `pull_sync_loop` in `crates/server/src/pulls/sync.rs` reads every linked repository each `SYNC_INTERVAL` | |
+
+Three calls carry a rule the server relies on. `merge` and `update_branch` must
+refuse when the branch is no longer at the `head` they are given, and
+`delete_branch` counts a branch that is already gone as deleted.
+
+Issues, their comments, milestones and closing are not here yet. They arrive
+with the issue sync as another optional trait, `Hub::issues()`.
+
+## The words a hub maps its own onto
+
+The server's vocabulary is fixed text. A hub with other words translates them
+when it reads an answer. The shapes are in `crates/server/src/hub/types.rs`.
+
+| What | Words |
+| --- | --- |
+| A review's `state` | `APPROVED`, `CHANGES_REQUESTED`, `COMMENTED`, `DISMISSED`, `PENDING` |
+| A pull request's `state` | `open` or `closed`. A merged one is `closed` with `merged` set |
+| A check's `status` | `queued`, `in_progress`, `completed` |
+| A check's `conclusion` | `success`, `neutral` and `skipped` are not failing. Anything else on a `completed` check is, such as `failure` |
+| A file's `status` | `added`, `removed`, `modified`, `renamed` |
+| The side of a diff | `LEFT` for the old text, `RIGHT` for the new |
+| A line comment's `id` | The hub's name, a hyphen and the hub's own id, such as `github-7` |
+| A time | RFC 3339 text |
+
+A refusal is a `HubError` (`crates/server/src/hub/error.rs`). Its message reads
+`<Hub> refused <call> (<status>): <reason>`; `HubError::said` takes the reason
+from what follows the status. Callers act on the rest of it:
+
+- `status` 404 or 410: the thing is gone.
+- `status` 401, 403 or 404 without a rate limit: this token may not see it, and
+  a read is tried again as Hulahoop's own login.
+- `status` `None`: the hub could not be reached.
+- `rate_limited_until`: the server stops asking until that moment.
+
+## Optional capabilities
+
+A hub offers one by answering `Some` from `reviewer_requests()` or
+`check_details()`. Both answer `None` unless the hub says otherwise.
+
+- **Without `ReviewerRequests`**, nobody is asked to review again after a rework
+  lands on their pull request. The rework itself goes through.
+- **Without `CheckDetails`**, a failing check reaches the agent with its name,
+  conclusion, title and summary, and no notes on lines.
+
+`crates/server/src/hub/tests/open_to_merge.rs` takes a task from its first
+published head to its merge on `MemoryHub`, a hub with neither, and asserts
+that GitHub is asked nothing on the way.
+
+## Not behind the interface yet
+
+- **Setting up GitHub's connection**: the App's id and key, its slug, its
+  installations and their permissions. It is in `engine/connectors/`,
+  `engine/notes.rs`, `tenancy.rs` and `gql/query/setup.rs`.
+- **Publishing a release**: `release_drafts/` uses GitHub's own client.
+- **Storing a person's token**: `setGithubToken` checks and stores one for
+  GitHub only. Reading a token already goes by the repository's hub.
+- **Listing repositories to link**: `githubRepos` and `githubRepoEmpty` ask
+  GitHub, not a hub the caller names. GitHub's `HubLogin::repositories` also
+  reads the API's address from the environment, not from the engine.
+- **A repository's `owner/name`**: `Repo::full_name` reads `Hubs::default()`, so
+  a hub has to be registered there for its repositories to have one.
+
+Paths are under `crates/server/src`. The files allowed to name `crate::github`
+are the list in `hub/tests/boundary.rs`; a test fails when another one does.
+
+## Names that say GitHub where they mean the hub
+
+None of these is renamed: the released app asks for the GraphQL names, and
+runners and stored rows hold the others. The lists come from searching
+`crates/server/src` (without `github/`) and `apps/desktop/src` for `github`, in
+any case, tests left out. Names marked **GitHub's own** mean GitHub itself and
+stay right when a second hub arrives.
+
+### GraphQL
+
+| Name | Means |
+| --- | --- |
+| `githubAccount`, type `GithubAccount` | the person's account on the hub |
+| `setGithubToken`, `clearGithubToken` | the person's token for the hub |
+| `githubRepos`, type `GithubRepo` | the repositories Hulahoop's login reaches (the Rust method is `github_repositories`) |
+| `githubRepoEmpty` | whether a repository on the hub has no commits |
+| `githubInstallations`, types `GithubInstallation` and `GithubPermission` | GitHub's own |
+| `createGithubApp`, `disconnectGithubApp` | GitHub's own |
+| `githubUrl` on a release | GitHub's own, until releases are behind the interface |
+
+### Specs, stored rows and the environment
+
+| Name | Where | Means |
+| --- | --- | --- |
+| `github_token` | the run's spec, `api/spec.rs` | the token an agent reads the hub with; the runner sets it as `GITHUB_TOKEN` and `GH_TOKEN` |
+| `app_token` | a job's spec, `api/job_spec.rs` | the grant of Hulahoop's login. It says App, which is GitHub's word |
+| `github-<n>` | a line comment's id, `github/read/comments.rs` | GitHub's own; another hub uses its own name |
+| `github` | `repos.hub`, `personal_tokens.provider`, the connection's id | GitHub's own |
+| `github_app` | the connection's kind | GitHub's own |
+| `github_release_id`, `github_url` | columns of a release; `github_url` is also in the MCP release tools' answer | GitHub's own |
+| `HULAHOOP_GITHUB_API` | the environment | GitHub's own |
+
+### Rust names in the server
+
+These mean the hub:
+
+| Name | Declared in |
+| --- | --- |
+| `GithubCache` | `pulls/cache.rs` |
+| `github_cache` | `engine.rs` |
+| `GithubAccount`, `as_github` (on two types) | `pulls/types.rs` |
+| `github_account`, `set_github_token`, `clear_github_token` | `pulls/account.rs`; resolvers in `gql/query/pull_requests.rs` and `gql/mutation/pull_requests.rs` |
+| `on_github` | `pulls/branch_choice.rs` |
+| `record_github_merge` | `finish.rs` |
+| `failed_github_job_comment` | `engine/notes.rs` |
+| `agent_github_token` | `engine/connectors/github.rs` |
+| `github_repositories` | `tenancy.rs` |
+| `github_repos` | `gql/query/setup.rs` |
+| `github_repo_empty` | `gql/repository.rs`; resolver in `gql/query/setup.rs` |
+| `github_full_name` | `gql/repository.rs`; served as `fullName` |
+
+These are GitHub's own:
+
+| Name | Declared in |
+| --- | --- |
+| `github_api` | `engine.rs` |
+| `GITHUB`, `KIND_GITHUB_APP` | `connectors.rs` |
+| `github_token` (the App's signed token) | `engine/connectors/github.rs` |
+| `set_github_app` | `engine/connectors/setting.rs` |
+| `create_github_app`, `disconnect_github_app` | `gql/mutation/connections.rs` |
+| `github_installations` | `tenancy.rs`; resolver in `gql/query/setup.rs` |
+| `GithubInstallation`, `GithubKind`, `Github` | `github/`, used from `tenancy.rs`, `hub/registry.rs` and `release_drafts/` |
+| `read_github` | `release_drafts/access.rs` |
+| `github_release_id`, `github_url`, `github_id` | `services/release_drafts.rs` |
+| `release_with_github` | `mcp/release_tools.rs` |
+| `github_pat_`, a token's prefix | `pulls/reading.rs` |
+
+### Names in the app
+
+| Name | Declared in | Means |
+| --- | --- | --- |
+| `GithubAccount`, `GITHUB_ACCOUNT_FIELDS`, `loadGithubAccount`, `setGithubToken`, `clearGithubToken` | `api/pullRequests.ts` | the hub |
+| `GithubRepo`, `loadGithubRepos` | `api/workspace.ts` | the hub |
+| `githubRepoEmpty` | `repoState.ts` | the hub |
+| `GithubAccountBlock` | `screens/Settings.tsx` | the hub |
+| `linkGithub` | `components/ProjectDialog.tsx` | the hub |
+| `filesFromGithub` | `components/diff.ts` | the hub |
+| `GithubInstallation`, `GithubPermission`, `loadGithubInstallations` | `api/workspace.ts` | GitHub's own |
+| `GithubPermissions` | `components/GithubPermissions.tsx` | GitHub's own |
+| `githubUrl` | `releaseApi.ts` | GitHub's own |
+
+### Sentences a person reads
+
+The server says GitHub in these on any hub:
+
+| Sentence | File |
+| --- | --- |
+| `NO_TOKEN_REASON`: "Add your GitHub token in Settings → Personal" | `pulls.rs` |
+| `OWN_PULL_REASON`: "GitHub does not let you review your own pull request" | `pulls.rs` |
+| "no linked GitHub repository has id …" | `pulls/branch.rs`, `pulls/merge.rs`, `pulls/review.rs`, `pulls/upkeep.rs` |
+| "GitHub names no branch for …" | `pulls/branch.rs` |
+| "… is already a branch on GitHub; name another" | `pulls/branch_choice.rs` |
+| "the task's repository has no GitHub remote to ask" | `pulls/merge_state.rs` |
+| "Your GitHub token may not re-run checks in …", "GitHub refused to re-run the checks on …", "GitHub refused to update …", "The failing checks on … were not run by GitHub Actions …" | `pulls/upkeep.rs` |
+| "GitHub's rate limit was reached; syncing again after …" | `pulls/cache.rs` |
+| "GitHub did not accept this token. …", "GitHub accepted the token but named no account", "no GitHub access for …" | `pulls/account.rs` |
+| "Merged as … on github. …" | `finish.rs` |
+| "GitHub could not be asked about pull request …", "github reports … merged but names no revision", "Pull request … is still open on GitHub. …" | `finish.rs` |
+| "no GitHub app is connected" | `gql/repository.rs` |
+| "no usable GitHub app is stored. …" | `tenancy.rs` |
+| The descriptions of the project list and the pull request tools | `mcp/tools.rs`, `mcp/pull_action_tools.rs` |
+
+The app says it in these places:
+
+| What it words | File |
+| --- | --- |
+| The token hint, the empty states, the subtitle and the sync's messages | `screens/PullRequests.tsx` |
+| The account block | `screens/Settings.tsx` |
+| `NO_TOKEN`, a pull request that is gone, "Open on GitHub", deleting a branch | `components/PullRequestPane.tsx` |
+| The conflict check that has no answer | `components/PullRequestChips.tsx` |
+| The state of a pending line comment | `components/DiffView.tsx` |
+| Searching for a repository, and where its description comes from | `components/ProjectDialog.tsx` |
+
+Sentences about the App, its permissions and releases mean GitHub itself. They
+are in `connectors.rs`, `engine/notes.rs`, `engine/connectors/setting.rs`,
+`release_drafts/` and `mcp/release_tools.rs` in the server, and in
+`components/ConnectDialog.tsx`, `components/GithubPermissions.tsx`,
+`components/MilestoneReleases.tsx`, `components/NewMilestoneDialog.tsx`,
+`components/ReleasePublish.tsx`, `components/ReleaseSheet.tsx`,
+`components/ReleasesSection.tsx` and `useReleaseSheet.ts` in the app.
