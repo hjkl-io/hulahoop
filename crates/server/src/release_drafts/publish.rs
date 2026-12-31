@@ -4,8 +4,8 @@
 
 use super::ReleaseRead;
 use crate::engine::Engine;
-use crate::github::{http_client, installation_token_at, Github, TokenScope};
-use crate::hub::HubError;
+use crate::github::{installation_token_at, Github, TokenScope};
+use crate::hub::{http_client, HubError};
 use crate::model::Repo;
 use crate::pulls::LinkedRepo;
 use crate::services::release_drafts::{Published, Release, ReleaseDraftService};

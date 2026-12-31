@@ -3,6 +3,7 @@
 use super::api_base;
 use super::permissions::{check_permissions, GithubPermission};
 use super::tokens::installation_token_by_id;
+use crate::hub::HubRepo;
 use anyhow::{bail, Context, Result};
 use std::collections::BTreeSet;
 
@@ -33,25 +34,12 @@ pub async fn fetch_slug(http: &reqwest::Client, jwt: &str) -> Result<String> {
         .context("the app response carried no slug")
 }
 
-/// A repository the installed app can reach, as GitHub describes it. Enough to
-/// attach it to a project without a local checkout.
-#[derive(Debug, Clone, serde::Serialize, async_graphql::SimpleObject)]
-pub struct GithubRepo {
-    pub full_name: String,
-    pub name: String,
-    pub owner: String,
-    pub private: bool,
-    pub archived: bool,
-    pub default_branch: String,
-    pub clone_url: String,
-}
-
 /// Everything the installation can reach, in one listing.
 ///
 /// `GET /installation/repositories` needs the app JWT: the installation token is
 /// already narrowed to one repository, so it cannot answer this question. The
 /// endpoint needs `Metadata: read`, which every app has whether it asks or not.
-pub async fn list_repositories(http: &reqwest::Client, jwt: &str) -> Result<Vec<GithubRepo>> {
+pub async fn list_repositories(http: &reqwest::Client, jwt: &str) -> Result<Vec<HubRepo>> {
     // A JWT can read the app, its installations and nothing else: the repository
     // list hangs off an installation token. So: installations, then their repos.
     let installations = installation_ids(http, jwt).await?;
@@ -60,7 +48,7 @@ pub async fn list_repositories(http: &reqwest::Client, jwt: &str) -> Result<Vec<
             "the GitHub app is not installed anywhere yet, so it can reach no repositories. Install it on the account or organisation that holds them (Settings → GitHub Apps → Install)."
         );
     }
-    let mut out: Vec<GithubRepo> = Vec::new();
+    let mut out: Vec<HubRepo> = Vec::new();
     let mut seen = BTreeSet::new();
     for installation in installations {
         let token = installation_token_by_id(http, jwt, installation).await?;
@@ -89,7 +77,7 @@ pub async fn list_repositories(http: &reqwest::Client, jwt: &str) -> Result<Vec<
                 if full_name.is_empty() || !seen.insert(full_name.clone()) {
                     continue;
                 }
-                out.push(GithubRepo {
+                out.push(HubRepo {
                     full_name,
                     name: entry["name"].as_str().unwrap_or_default().to_string(),
                     owner: entry["owner"]["login"]

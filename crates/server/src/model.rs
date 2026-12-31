@@ -139,6 +139,9 @@ pub struct Repo {
     /// Whether the base revision had no files at the last fetch. While it is
     /// set the repository has nothing to onboard, and its tasks may start.
     pub base_empty: bool,
+    /// The kind of hub that holds the repository, by `HubKind::name`.
+    #[graphql(skip)]
+    pub hub: String,
 }
 
 impl Repo {

@@ -9,6 +9,7 @@ license.workspace = true
 workspace = true
 
 [dependencies]
+async-trait = "0.1"
 base64 = "0.22"
 anyhow = { workspace = true }
 async-graphql = { workspace = true }

@@ -39,6 +39,7 @@ impl TryFrom<Model> for Repo {
             format_command: row.format_command,
             command_files: row.command_files,
             cache_variables: row.cache_variables,
+            hub: row.hub,
         })
     }
 }

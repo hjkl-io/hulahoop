@@ -3,8 +3,9 @@
 //! never a person's token.
 
 use crate::engine::Engine;
+use crate::github::level_rank;
 use crate::github::releases::installation_grants_at;
-use crate::github::{http_client, level_rank};
+use crate::hub::http_client;
 use crate::model::Repo;
 use crate::pulls::LinkedRepo;
 use crate::services::{MemberService, ProjectService, RepoService};

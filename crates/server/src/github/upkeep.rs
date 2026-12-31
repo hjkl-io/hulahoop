@@ -4,7 +4,7 @@
 
 use super::client::MAX_PAGES;
 use super::Github;
-use crate::hub::HubError;
+use crate::hub::{CiRun, FailedRun, HubError};
 use anyhow::Result;
 use reqwest::Method;
 use serde_json::{json, Value};
@@ -12,20 +12,6 @@ use serde_json::{json, Value};
 /// The conclusions of a completed workflow run that "Re-run failed jobs"
 /// accepts.
 const RERUNNABLE: [&str; 4] = ["failure", "cancelled", "timed_out", "startup_failure"];
-
-/// A workflow run that failed, and the attempt that did.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct FailedRun {
-    pub id: i64,
-    pub attempt: i64,
-}
-
-/// A workflow run as read on its own.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct WorkflowRun {
-    pub attempt: i64,
-    pub completed: bool,
-}
 
 /// A run's `run_attempt`; GitHub leaves it out of runs older than re-runs.
 fn attempt_of(run: &Value) -> i64 {
@@ -86,11 +72,11 @@ impl Github {
     }
 
     /// One workflow run: whether it has completed, and on which attempt.
-    pub async fn workflow_run(&self, owner: &str, repo: &str, run_id: i64) -> Result<WorkflowRun> {
+    pub async fn workflow_run(&self, owner: &str, repo: &str, run_id: i64) -> Result<CiRun> {
         let run = self
             .get(&format!("/repos/{owner}/{repo}/actions/runs/{run_id}"), &[])
             .await?;
-        Ok(WorkflowRun {
+        Ok(CiRun {
             attempt: attempt_of(&run),
             completed: run["status"].as_str() == Some("completed"),
         })

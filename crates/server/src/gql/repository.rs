@@ -8,6 +8,7 @@ use super::{engine, owner_only, releases, signed_in};
 use crate::engine::Engine;
 use crate::github;
 use crate::github::TokenScope;
+use crate::hub::http_client;
 use crate::model::Repo;
 use crate::services::repos::settings::{Edit, Recording};
 use crate::services::repos::tool_folders::ToolFolder;
@@ -120,7 +121,7 @@ pub(super) async fn github_repo_empty(engine: &Engine, full_name: &str) -> Resul
         .await?
         .ok_or_else(|| anyhow!("no GitHub app is connected"))?;
     let token = github::installation_token_at(
-        &github::http_client(),
+        &http_client(),
         &engine.github_api,
         &jwt,
         owner,

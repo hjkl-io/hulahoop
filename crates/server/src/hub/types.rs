@@ -2,6 +2,9 @@
 //! repositories and accounts are read into. Structure is typed; the words the
 //! app already receives (states, timestamps) stay the hub's own text.
 
+use async_graphql::SimpleObject;
+use serde::Serialize;
+
 /// A person or bot account on the hub.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct HubUser {
@@ -215,4 +218,38 @@ pub struct HubAccount {
     pub name: Option<String>,
     /// The picture's address, when the hub gave a non-empty one.
     pub avatar_url: Option<String>,
+}
+
+/// A CI run that failed, and the attempt that did.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct FailedRun {
+    /// What the run is read and run again by.
+    pub id: i64,
+    /// Which attempt of the run failed, counted from 1.
+    pub attempt: i64,
+}
+
+/// A CI run as read on its own.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct CiRun {
+    /// The latest attempt, counted from 1.
+    pub attempt: i64,
+    /// Whether that attempt has finished.
+    pub completed: bool,
+}
+
+// The name and the doc comments here are served in the GraphQL schema, so
+// this one keeps GitHub's name and its fields carry no comments.
+/// A repository the installed app can reach, as GitHub describes it. Enough to
+/// attach it to a project without a local checkout.
+#[derive(Debug, Clone, Serialize, SimpleObject)]
+#[graphql(name = "GithubRepo")]
+pub struct HubRepo {
+    pub full_name: String,
+    pub name: String,
+    pub owner: String,
+    pub private: bool,
+    pub archived: bool,
+    pub default_branch: String,
+    pub clone_url: String,
 }
