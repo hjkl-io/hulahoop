@@ -19,7 +19,7 @@ use std::time::Duration;
 
 pub use cache::{GithubCache, SyncSignal};
 pub use gate::{gate, Gate};
-pub use reading::{ci_state, review, review_state, token_hint, Review};
+pub use reading::{review, review_state, token_hint, Review};
 pub(crate) use rows::LinkedRepo;
 pub use types::{
     CheckRun, CiState, DiffSide, GithubAccount, MergeMethod, MergeableState, PullRequest,

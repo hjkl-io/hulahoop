@@ -152,7 +152,6 @@ impl Engine {
         let Some(token) = self.agent_github_token(Some(repo)).await else {
             return Ok(None);
         };
-        let body = self.github(&token).repo(&owner, &name).await?;
-        Ok(body["description"].as_str().map(str::to_string))
+        Ok(self.github(&token).repo(&owner, &name).await?.description)
     }
 }

@@ -12,6 +12,8 @@ use std::time::Duration;
 
 mod app_token;
 mod client;
+mod client_checks;
+mod client_comments;
 mod client_pulls;
 mod commits;
 mod installations;
@@ -67,3 +69,11 @@ mod installation_tests;
 #[cfg(test)]
 #[path = "github/tests/read_tests.rs"]
 mod read_tests;
+
+#[cfg(test)]
+#[path = "github/tests/read_shapes_tests.rs"]
+mod read_shapes_tests;
+
+#[cfg(test)]
+#[path = "github/tests/client_shapes_tests.rs"]
+mod client_shapes_tests;

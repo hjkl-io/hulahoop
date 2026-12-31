@@ -1,6 +1,5 @@
 //! The person's GitHub token, and which client reads a repository: theirs or the App's.
 
-use super::reading::non_empty;
 use super::{token_hint, GithubAccount, LinkedRepo, PROVIDER, TOKEN_PROBES_AT_ONCE};
 use crate::connectors::KIND_GITHUB_APP;
 use crate::engine::Engine;
@@ -46,11 +45,9 @@ impl Engine {
             .user()
             .await
             .map_err(|error| anyhow!("GitHub did not accept this token. {error}"))?;
-        let login = user["login"]
-            .as_str()
+        let login = Some(user.login)
             .filter(|login| !login.is_empty())
-            .ok_or_else(|| anyhow!("GitHub accepted the token but named no account"))?
-            .to_string();
+            .ok_or_else(|| anyhow!("GitHub accepted the token but named no account"))?;
 
         // A few repositories at a time: one slow repository should not hold the
         // Save button for the length of every other one's probes.
@@ -67,10 +64,7 @@ impl Engine {
                             return problems;
                         }
                         Ok(seen) => {
-                            let permissions = &seen["permissions"];
-                            if permissions.is_object()
-                                && permissions["push"].as_bool() != Some(true)
-                            {
+                            if seen.can_push == Some(false) {
                                 problems.push(format!("cannot merge pull requests in {full}"));
                             }
                         }
@@ -92,8 +86,8 @@ impl Engine {
 
         let account = GithubAccount {
             login,
-            name: non_empty(&user["name"]),
-            avatar_url: non_empty(&user["avatar_url"]),
+            name: user.name,
+            avatar_url: user.avatar_url,
             token_hint: token_hint(token),
             validated_at: Utc::now(),
             problems,

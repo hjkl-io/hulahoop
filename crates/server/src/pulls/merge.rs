@@ -64,7 +64,7 @@ impl Engine {
             );
         }
         let merged = github
-            .merge(&repo.owner, &repo.name, number, method.as_github(), &sha)
+            .merge(&repo.owner, &repo.name, number, method.into(), &sha)
             .await?;
 
         // GitHub merged it. From here on nothing may report a failure, or the

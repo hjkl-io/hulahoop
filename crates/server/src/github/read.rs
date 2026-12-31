@@ -1,9 +1,19 @@
-//! GitHub's pull request and review JSON read into the hub's shapes. This is
-//! the one place those JSON paths are read; the defaults are the ones the
+//! GitHub's JSON read into the hub's shapes: pull requests, reviews, files,
+//! repositories and accounts here, checks and comments in their own modules.
+//! This is the one place those JSON paths are read; the defaults are the ones the
 //! pull request code applied when it read the JSON itself.
 
-use crate::hub::{ConflictCheck, HubPull, HubReview, HubUser};
+use crate::hub::{
+    ConflictCheck, HubAccount, HubFile, HubPull, HubRepoInfo, HubReview, HubUser, MergeHow,
+};
 use serde_json::Value;
+
+mod checks;
+mod comments;
+
+pub(crate) use checks::ci_state;
+pub(super) use checks::{checks_of, note_of};
+pub(super) use comments::{line_comment_of, rest_comments, thread_comments};
 
 /// A pull request as GitHub sent it, in a listing or read alone. Never fails:
 /// a missing field reads as its default, a missing number as 0.
@@ -46,9 +56,57 @@ pub(crate) fn review_of(review: &Value) -> HubReview {
     }
 }
 
+/// A changed file as GitHub sent it. Never fails.
+pub(super) fn file_of(file: &Value) -> HubFile {
+    HubFile {
+        path: text(&file["filename"]),
+        previous_path: non_empty(&file["previous_filename"]),
+        status: text(&file["status"]),
+        additions: file["additions"].as_i64().unwrap_or_default(),
+        deletions: file["deletions"].as_i64().unwrap_or_default(),
+        patch: optional(&file["patch"]),
+    }
+}
+
+/// A repository as the asking token sees it. Never fails.
+pub(super) fn repo_info_of(repo: &Value) -> HubRepoInfo {
+    let permissions = &repo["permissions"];
+    HubRepoInfo {
+        description: optional(&repo["description"]),
+        can_push: permissions
+            .is_object()
+            .then(|| permissions["push"].as_bool() == Some(true)),
+        merge_methods: merge_methods(repo),
+    }
+}
+
+/// The account a token belongs to. Never fails.
+pub(super) fn account_of(user: &Value) -> HubAccount {
+    HubAccount {
+        login: text(&user["login"]),
+        name: non_empty(&user["name"]),
+        avatar_url: non_empty(&user["avatar_url"]),
+    }
+}
+
 /// Whether GitHub's answer names the pull request's number.
 pub(super) fn has_number(pull: &Value) -> bool {
     pull["number"].as_i64().is_some()
+}
+
+/// The merge methods the repository accepts, from its settings.
+fn merge_methods(repo: &Value) -> Vec<MergeHow> {
+    [
+        ("allow_merge_commit", MergeHow::Merge),
+        ("allow_squash_merge", MergeHow::Squash),
+        ("allow_rebase_merge", MergeHow::Rebase),
+    ]
+    .into_iter()
+    // A token that cannot administer the repository may not be told; GitHub's
+    // default then is that every method is allowed.
+    .filter(|(key, _)| repo[key].as_bool().unwrap_or(true))
+    .map(|(_, method)| method)
+    .collect()
 }
 
 fn user_of(user: &Value) -> HubUser {
@@ -94,8 +152,7 @@ fn optional(value: &Value) -> Option<String> {
     value.as_str().map(str::to_string)
 }
 
-/// The same rule as the pull request code's own `non_empty`, kept here so
-/// GitHub's module does not reach into `pulls/`.
+/// The text, when it holds more than blanks.
 fn non_empty(value: &Value) -> Option<String> {
     value
         .as_str()

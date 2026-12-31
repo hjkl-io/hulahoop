@@ -1,7 +1,8 @@
 //! [`Github`], the REST client bound to one token, and how a refusal becomes
 //! a [`HubError`] that says when a rate limit lifts.
 
-use crate::hub::HubError;
+use super::read::{account_of, repo_info_of};
+use crate::hub::{HubAccount, HubError, HubRepoInfo};
 use anyhow::{anyhow, Result};
 use reqwest::header::HeaderMap;
 
@@ -161,14 +162,15 @@ impl Github {
     }
 
     /// Who the token belongs to.
-    pub async fn user(&self) -> Result<serde_json::Value> {
-        self.get("/user", &[]).await
+    pub async fn user(&self) -> Result<HubAccount> {
+        Ok(account_of(&self.get("/user", &[]).await?))
     }
 
-    /// The repository as this token sees it: `permissions` says what the person
-    /// may do, `allow_*_merge` which merge methods the repository accepts.
-    pub async fn repo(&self, owner: &str, repo: &str) -> Result<serde_json::Value> {
-        self.get(&format!("/repos/{owner}/{repo}"), &[]).await
+    /// The repository as this token sees it: whether the person may push, and
+    /// which merge methods the repository accepts.
+    pub async fn repo(&self, owner: &str, repo: &str) -> Result<HubRepoInfo> {
+        let answer = self.get(&format!("/repos/{owner}/{repo}"), &[]).await?;
+        Ok(repo_info_of(&answer))
     }
 }
 
