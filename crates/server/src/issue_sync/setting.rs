@@ -29,7 +29,7 @@ impl Engine {
             );
         }
         repos.set_issue_sync(repo_id, mode).await?;
-        Ok(repo)
+        repos.get(repo_id).await
     }
 
     /// Why a repository's issues could not be read, whatever its mode; `None`

@@ -123,6 +123,8 @@ impl<'a> RepoService<'a> {
         IssueSync::parse(&stored.ok_or_else(|| anyhow!("repository {id} not found"))?)
     }
 
+    /// Store how a repository's issues are synced. Who may choose it is the
+    /// engine's check, not this one's.
     pub async fn set_issue_sync(&self, id: Uuid, mode: IssueSync) -> Result<()> {
         self.set(id, Column::IssueSync, Expr::val(mode.as_str()))
             .await
