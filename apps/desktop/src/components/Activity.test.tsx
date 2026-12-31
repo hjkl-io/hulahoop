@@ -16,6 +16,7 @@ vi.mock("../api", () => ({ addComment: vi.fn(), gql: vi.fn(), loadRunnerCapacity
 
 import { publishRunnerCapacity } from "../runnerCapacity";
 import Activity, { BlockedQuestion, CommentItem, RunCard } from "./Activity";
+import qaCss from "./QuestionAnswer.css?raw";
 
 const run = (over: Partial<Run> = {}): Run => ({
   id: "r1",
@@ -371,6 +372,12 @@ describe("a question and its answer in the thread", () => {
     show(task([after, reply, ask]));
     fireEvent.click(within(item("q1")).getByRole("button", { name: /Answered/ }));
     expect(document.activeElement?.id).toBe("comment-a1");
+  });
+
+  // jsdom does not load the stylesheet, so the rule is read from its text.
+  it("the Answered chip shows a pointer", () => {
+    const rules = qaCss.replace(/\/\*[\s\S]*?\*\//g, "");
+    expect(rules).toMatch(/\.qa-head button\.chip\s*\{[^}]*cursor:\s*pointer/);
   });
 
   it("the blocked box uses the question and reason styles", () => {
