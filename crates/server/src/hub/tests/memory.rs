@@ -1,12 +1,13 @@
 //! A hub kept in memory: pull requests that open, move, are reviewed, checked
-//! and merged. It can do neither of the optional things, and records when it
-//! is asked whether it can.
+//! and merged. It has issues, cannot ask for reviewers and keeps no check
+//! notes, and records when it is asked whether it can.
 
+use super::memory_issues::Issues;
 use crate::engine::Engine;
 use crate::hub::{
     CheckDetails, CiRun, ConflictCheck, FailedRun, Hub, HubAccount, HubCheck, HubChecks, HubCi,
-    HubError, HubFile, HubKind, HubLineComment, HubLogin, HubPull, HubRepo, HubRepoInfo, HubReview,
-    HubUser, MergeHow, NewReview, ReviewerRequests, TokenUse,
+    HubError, HubFile, HubIssues, HubKind, HubLineComment, HubLogin, HubPull, HubRepo, HubRepoInfo,
+    HubReview, HubUser, MergeHow, NewReview, ReviewerRequests, TokenUse,
 };
 use anyhow::{Error, Result};
 use async_trait::async_trait;
@@ -16,23 +17,23 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex, MutexGuard};
 
 /// The name the kind is known by, in `repos.hub` and beside the token.
-pub(super) const MEMORY: &str = "memory";
+pub(crate) const MEMORY: &str = "memory";
 /// The person's token, and the login it belongs to.
-pub(super) const TOKEN: &str = "memory-token-1234";
-pub(super) const ME: &str = "rez";
+pub(crate) const TOKEN: &str = "memory-token-1234";
+pub(crate) const ME: &str = "rez";
 /// Hulahoop's own login: its account, what a job is given to act as it, and
 /// the token it hands out for a repository.
-pub(super) const BOT: &str = "memory-bot";
-pub(super) const GRANT: &str = "memory-grant";
-pub(super) const REPO_TOKEN: &str = "memory-repo-token";
+pub(crate) const BOT: &str = "memory-bot";
+pub(crate) const GRANT: &str = "memory-grant";
+pub(crate) const REPO_TOKEN: &str = "memory-repo-token";
 /// The commit every merge answers with.
-pub(super) const MERGE: &str = "feedfacecafe0123456789";
+pub(crate) const MERGE: &str = "feedfacecafe0123456789";
 /// The calls this hub does not answer.
-pub(super) const REFUSED: [&str; 4] = ["update_branch", "failed_ci_runs", "ci_run", "rerun_failed"];
+pub(crate) const REFUSED: [&str; 4] = ["update_branch", "failed_ci_runs", "ci_run", "rerun_failed"];
 
 /// The kind `memory`: remotes read `memory://owner/name`. Every client it
 /// hands out is the same hub.
-pub(super) struct MemoryKind(pub(super) Arc<MemoryHub>);
+pub(crate) struct MemoryKind(pub(crate) Arc<MemoryHub>);
 
 #[async_trait]
 impl HubKind for MemoryKind {
@@ -123,11 +124,11 @@ impl State {
 
 /// The hub. What the test does to it is not logged; what the server calls is.
 #[derive(Default)]
-pub(super) struct MemoryHub(Mutex<State>);
+pub(crate) struct MemoryHub(Mutex<State>, pub(super) Mutex<Issues>);
 
 impl MemoryHub {
     /// Opens a pull request of the branch `widen` at `head`.
-    pub(super) fn open(&self, number: i64, head: &str, author: &str) {
+    pub(crate) fn open(&self, number: i64, head: &str, author: &str) {
         let now = Utc::now().to_rfc3339();
         let pull = HubPull {
             number,
@@ -161,7 +162,7 @@ impl MemoryHub {
     }
 
     /// Moves a pull request's branch to `head`.
-    pub(super) fn push(&self, number: i64, head: &str) {
+    pub(crate) fn push(&self, number: i64, head: &str) {
         self.state()
             .change(number, |pull| pull.head_sha = head.into());
     }
@@ -169,7 +170,7 @@ impl MemoryHub {
     /// Reports a finished check on the pull request's head, replacing the one
     /// of that name. One that failed says it left notes, so a hub that keeps
     /// them would be asked for them.
-    pub(super) fn set_check(&self, number: i64, name: &str, conclusion: &str) {
+    pub(crate) fn set_check(&self, number: i64, name: &str, conclusion: &str) {
         let mut state = self.state();
         state.change(number, |_| {});
         let head = state.pulls[&number].head_sha.clone();
@@ -188,21 +189,21 @@ impl MemoryHub {
     }
 
     /// The name of every method called so far, in order.
-    pub(super) fn calls(&self) -> Vec<&'static str> {
+    pub(crate) fn calls(&self) -> Vec<&'static str> {
         self.state().calls.clone()
     }
 
     /// The optional capabilities the server asked for, in order.
-    pub(super) fn probes(&self) -> Vec<&'static str> {
+    pub(crate) fn probes(&self) -> Vec<&'static str> {
         self.state().probes.clone()
     }
 
     /// Every token a client was opened with.
-    pub(super) fn tokens(&self) -> Vec<String> {
+    pub(crate) fn tokens(&self) -> Vec<String> {
         self.state().tokens.clone()
     }
 
-    pub(super) fn reviews_of(&self, number: i64) -> Vec<HubReview> {
+    pub(crate) fn reviews_of(&self, number: i64) -> Vec<HubReview> {
         self.state()
             .reviews
             .get(&number)
@@ -211,7 +212,7 @@ impl MemoryHub {
     }
 
     /// Every merge: the pull request, the way and the head it was pinned to.
-    pub(super) fn merges(&self) -> Vec<(i64, MergeHow, String)> {
+    pub(crate) fn merges(&self) -> Vec<(i64, MergeHow, String)> {
         self.state().merges.clone()
     }
 
@@ -219,7 +220,7 @@ impl MemoryHub {
         self.0.lock().unwrap()
     }
 
-    fn log(&self, method: &'static str) {
+    pub(super) fn log(&self, method: &'static str) {
         self.state().calls.push(method);
     }
 
@@ -236,7 +237,7 @@ impl MemoryHub {
 }
 
 /// A refusal worded as every hub's is.
-fn refusal(method: &str, status: u16, reason: &str) -> Error {
+pub(super) fn refusal(method: &str, status: u16, reason: &str) -> Error {
     Error::new(HubError {
         status: Some(status),
         message: format!("Memory refused {method} ({status}): {reason}"),
@@ -424,5 +425,10 @@ impl Hub for MemoryHub {
     fn check_details(&self) -> Option<&dyn CheckDetails> {
         self.state().probes.push("check_details");
         None
+    }
+
+    fn issues(&self) -> Option<&dyn HubIssues> {
+        self.state().probes.push("issues");
+        Some(self)
     }
 }

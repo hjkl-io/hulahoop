@@ -8,11 +8,11 @@ still says GitHub.
 A code hub is the service that holds a repository, its pull requests, their
 reviews, checks and comments. The server reaches one through three traits in
 `crates/server/src/hub.rs`: `HubKind` is the kind of hub, `HubLogin` is
-Hulahoop's own identity there, and `Hub` is the hub as one token sees it. Two
-more, `ReviewerRequests` and `CheckDetails`, are for hubs that can do what they
-say. GitHub is the only hub today: `crates/server/src/github/hub.rs` implements
-`Hub` and both optional traits, `crates/server/src/github/kind.rs` the other
-two.
+Hulahoop's own identity there, and `Hub` is the hub as one token sees it. Three
+more, `ReviewerRequests`, `CheckDetails` and `HubIssues`, are for hubs that can
+do what they say. GitHub is the only hub today:
+`crates/server/src/github/hub.rs` implements `Hub` and all three optional
+traits, `crates/server/src/github/kind.rs` the other two.
 
 `Hubs` in `crates/server/src/hub/registry.rs` holds every kind the server
 knows, by `HubKind::name`. That name is what a row holds: `repos.hub` says
@@ -32,6 +32,7 @@ one.
 | Request reviewers | `ReviewerRequests::request_reviewers`, offered through `Hub::reviewer_requests` | yes |
 | Checks | `Hub::checks`; `Hub::failed_ci_runs`, `ci_run` and `rerun_failed` to run failed ones again | no |
 | Notes a check left on lines | `CheckDetails::check_notes`, offered through `Hub::check_details` | yes |
+| Issues and their comments | `HubIssues::issues_since`, `issue_comments_since`, offered through `Hub::issues`. Both answer what changed at or after a moment, least recently changed first; a pull request is never answered as an issue | yes |
 | Merge | `Hub::merge`, `update_branch`, `delete_branch` | no |
 | Learn about changes | No hub method. The server polls: `pull_sync_loop` in `crates/server/src/pulls/sync.rs` reads every linked repository each `SYNC_INTERVAL` | |
 
@@ -39,23 +40,25 @@ Three calls carry a rule the server relies on. `merge` and `update_branch` must
 refuse when the branch is no longer at the `head` they are given, and
 `delete_branch` counts a branch that is already gone as deleted.
 
-Issues, their comments, milestones and closing are not here yet. They arrive
-with the issue sync as another optional trait, `Hub::issues()`.
+Milestones, and writing and closing an issue, are not here yet. They arrive on
+`HubIssues`.
 
 ## The words a hub maps its own onto
 
 The server's vocabulary is fixed text. A hub with other words translates them
-when it reads an answer. The shapes are in `crates/server/src/hub/types.rs`.
+when it reads an answer. The shapes are in `crates/server/src/hub/types.rs`,
+those of issues in `crates/server/src/hub/issues.rs`.
 
 | What | Words |
 | --- | --- |
 | A review's `state` | `APPROVED`, `CHANGES_REQUESTED`, `COMMENTED`, `DISMISSED`, `PENDING` |
 | A pull request's `state` | `open` or `closed`. A merged one is `closed` with `merged` set |
+| An issue's `state` | `open` or `closed` |
 | A check's `status` | `queued`, `in_progress`, `completed` |
 | A check's `conclusion` | `success`, `neutral` and `skipped` are not failing. Anything else on a `completed` check is, such as `failure` |
 | A file's `status` | `added`, `removed`, `modified`, `renamed` |
 | The side of a diff | `LEFT` for the old text, `RIGHT` for the new |
-| A line comment's `id` | The hub's name, a hyphen and the hub's own id, such as `github-7` |
+| A line comment's or an issue comment's `id` | The hub's name, a hyphen and the hub's own id, such as `github-7` |
 | A time | RFC 3339 text |
 
 A refusal is a `HubError` (`crates/server/src/hub/error.rs`). Its message reads
@@ -70,17 +73,20 @@ from what follows the status. Callers act on the rest of it:
 
 ## Optional capabilities
 
-A hub offers one by answering `Some` from `reviewer_requests()` or
-`check_details()`. Both answer `None` unless the hub says otherwise.
+A hub offers one by answering `Some` from `reviewer_requests()`,
+`check_details()` or `issues()`. All three answer `None` unless the hub says
+otherwise.
 
 - **Without `ReviewerRequests`**, nobody is asked to review again after a rework
   lands on their pull request. The rework itself goes through.
 - **Without `CheckDetails`**, a failing check reaches the agent with its name,
   conclusion, title and summary, and no notes on lines.
+- **Without `HubIssues`**, a repository's issues are not synced.
 
 `crates/server/src/hub/tests/open_to_merge.rs` takes a task from its first
-published head to its merge on `MemoryHub`, a hub with neither, and asserts
-that GitHub is asked nothing on the way.
+published head to its merge on `MemoryHub`, a hub that cannot ask
+for reviewers and keeps no check notes, and asserts that GitHub is asked nothing
+on the way.
 
 ## Not behind the interface yet
 
@@ -125,7 +131,7 @@ stay right when a second hub arrives.
 | --- | --- | --- |
 | `github_token` | the run's spec, `api/spec.rs` | the token an agent reads the hub with; the runner sets it as `GITHUB_TOKEN` and `GH_TOKEN` |
 | `app_token` | a job's spec, `api/job_spec.rs` | the grant of Hulahoop's login. It says App, which is GitHub's word |
-| `github-<n>` | a line comment's id, `github/read/comments.rs` | GitHub's own; another hub uses its own name |
+| `github-<n>` | a line comment's or an issue comment's id, `github/read/comments.rs` and `github/read/issues.rs` | GitHub's own; another hub uses its own name |
 | `github` | `repos.hub`, `personal_tokens.provider`, the connection's id | GitHub's own |
 | `github_app` | the connection's kind | GitHub's own |
 | `github_release_id`, `github_url` | columns of a release; `github_url` is also in the MCP release tools' answer | GitHub's own |

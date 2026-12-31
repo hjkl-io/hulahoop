@@ -27,19 +27,19 @@ use uuid::Uuid;
 const DOC: &str = "# Workflows\n\nTurns: 6\n\n## Backlog\n\nUsers: human\n\nNext: To do\n\n## To do\n\nUsers: human\n\nNext: In progress\n\n## In progress\n\nUsers: @Developer, @Reviewer\n\nNext: In progress - @Reviewer asks @Developer to work on it again\n\nNext: In review\n\n## Blocked\n\nUsers: human\n\nNext: In progress\n\n## In review\n\nUsers: human\n\nNext: Done\n\n## Done\n\nUsers: human\n\nNext: none\n";
 
 /// The world: `issue` is in progress and its Developer's turn is queued.
-pub(super) struct MemoryWorld {
-    pub(super) engine: Engine,
-    pub(super) hub: Arc<MemoryHub>,
-    pub(super) github: Shared,
-    pub(super) repo: Uuid,
-    pub(super) issue: Uuid,
-    pub(super) developer: Uuid,
-    pub(super) reviewer: Uuid,
+pub(crate) struct MemoryWorld {
+    pub(crate) engine: Engine,
+    pub(crate) hub: Arc<MemoryHub>,
+    pub(crate) github: Shared,
+    pub(crate) repo: Uuid,
+    pub(crate) issue: Uuid,
+    pub(crate) developer: Uuid,
+    pub(crate) reviewer: Uuid,
     directory: PathBuf,
 }
 
 impl MemoryWorld {
-    pub(super) async fn task(&self) -> Issue {
+    pub(crate) async fn task(&self) -> Issue {
         IssueService::new(&self.engine.db)
             .get(self.issue)
             .await
@@ -53,7 +53,7 @@ impl Drop for MemoryWorld {
     }
 }
 
-pub(super) async fn memory_world() -> MemoryWorld {
+pub(crate) async fn memory_world() -> MemoryWorld {
     let directory = env::temp_dir().join(format!("hulahoop-memory-hub-{}", Uuid::now_v7()));
     let db = Db::open(&directory).await.unwrap();
     let workspace = db.seed_local().await.unwrap();

@@ -4,8 +4,9 @@
 
 use super::Github;
 use crate::hub::{
-    CheckDetails, CiRun, FailedRun, Hub, HubAccount, HubChecks, HubFile, HubLineComment, HubPull,
-    HubRepoInfo, HubReview, MergeHow, NewReview, ReviewerRequests,
+    CheckDetails, CiRun, FailedRun, Hub, HubAccount, HubChecks, HubFile, HubIssue, HubIssueComment,
+    HubIssues, HubLineComment, HubPull, HubRepoInfo, HubReview, MergeHow, NewReview,
+    ReviewerRequests,
 };
 use anyhow::Result;
 use async_trait::async_trait;
@@ -144,6 +145,10 @@ impl Hub for Github {
     fn check_details(&self) -> Option<&dyn CheckDetails> {
         Some(self)
     }
+
+    fn issues(&self) -> Option<&dyn HubIssues> {
+        Some(self)
+    }
 }
 
 #[async_trait]
@@ -168,5 +173,26 @@ impl CheckDetails for Github {
         check: i64,
     ) -> Result<Vec<CheckAnnotation>> {
         Github::check_notes(self, owner, name, check).await
+    }
+}
+
+#[async_trait]
+impl HubIssues for Github {
+    async fn issues_since(
+        &self,
+        owner: &str,
+        name: &str,
+        since: Option<&str>,
+    ) -> Result<Vec<HubIssue>> {
+        Github::issues_since(self, owner, name, since).await
+    }
+
+    async fn issue_comments_since(
+        &self,
+        owner: &str,
+        name: &str,
+        since: Option<&str>,
+    ) -> Result<Vec<HubIssueComment>> {
+        Github::issue_comments_since(self, owner, name, since).await
     }
 }

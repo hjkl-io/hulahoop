@@ -13,11 +13,13 @@ use std::time::Duration;
 
 mod asks;
 mod error;
+mod issues;
 mod registry;
 mod types;
 
 pub use asks::{NewLineComment, NewReview, TokenUse};
 pub use error::HubError;
+pub use issues::{HubIssue, HubIssueComment, HubIssues};
 pub use registry::Hubs;
 pub use types::{
     CiRun, ConflictCheck, FailedRun, HubAccount, HubCheck, HubChecks, HubCi, HubFile,
@@ -25,9 +27,8 @@ pub use types::{
 };
 
 /// One hub, reached with one token. What only some hubs can do is a trait of
-/// its own, answered as an `Option`. Issues, their comments, milestones and
-/// closing arrive with the issue sync, as
-/// `fn issues(&self) -> Option<&dyn HubIssues>`.
+/// its own, answered as an `Option`. Milestones, and writing and closing an
+/// issue, arrive on [`HubIssues`].
 #[async_trait]
 pub trait Hub: Send + Sync {
     /// Who the token belongs to.
@@ -113,6 +114,10 @@ pub trait Hub: Send + Sync {
     fn check_details(&self) -> Option<&dyn CheckDetails> {
         None
     }
+    /// A repository's issues and their comments, when the hub has them.
+    fn issues(&self) -> Option<&dyn HubIssues> {
+        None
+    }
 }
 
 /// A hub that can be told to ask people for a review.
@@ -178,4 +183,4 @@ pub fn http_client() -> reqwest::Client {
 }
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;

@@ -3,8 +3,9 @@
 mod bare;
 mod boundary;
 mod issues;
-mod memory;
-mod memory_world;
+pub(crate) mod memory;
+pub(crate) mod memory_issues;
+pub(crate) mod memory_world;
 mod open_to_merge;
 mod registry;
 mod skips;
