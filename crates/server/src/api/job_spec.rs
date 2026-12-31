@@ -16,7 +16,7 @@ use uuid::Uuid;
     clippy::too_many_lines,
     reason = "longer than the limit when it was set; split it"
 )]
-pub(super) async fn build_job_spec(engine: &Engine, job: &RunnerJob) -> anyhow::Result<Value> {
+pub(crate) async fn build_job_spec(engine: &Engine, job: &RunnerJob) -> anyhow::Result<Value> {
     let repo_id = job
         .repo_id
         .ok_or_else(|| anyhow::anyhow!("job {} names no repository", job.id))?;

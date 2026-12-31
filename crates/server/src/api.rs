@@ -12,6 +12,8 @@ use axum::routing::post;
 use axum::{Json, Router};
 use credentials::{refreshed_job_credential, refreshed_run_credential};
 use hulahoop_core::contract;
+#[cfg(test)]
+pub(crate) use job_spec::build_job_spec;
 use jobs::{claim_job, complete_job};
 use locks::{lock_repo, unlock_repo};
 use runs::{
