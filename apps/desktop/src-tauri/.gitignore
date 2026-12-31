@@ -1,0 +1,2 @@
+# Written by tauri-build on every build, from the Tauri version in use.
+/gen/schemas/
