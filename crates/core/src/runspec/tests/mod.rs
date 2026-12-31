@@ -306,3 +306,18 @@ fn an_input_without_project_repos_still_reads() {
     let read: RunSpec = serde_json::from_value(value).unwrap();
     assert!(read.project_repos.is_empty());
 }
+
+/// How large a pull request may be is the house rules' to say. An input
+/// written while it still held a number reads as one without it.
+#[test]
+fn the_input_holds_no_line_limit() {
+    let mut value = serde_json::to_value(spec("body")).unwrap();
+    assert_eq!(
+        value["limits"],
+        serde_json::json!({ "wall_clock_minutes": crate::AGENT_WALL_CLOCK_MINUTES })
+    );
+
+    value["limits"]["diff_line_limit"] = serde_json::json!(2000);
+    let read: RunSpec = serde_json::from_value(value).unwrap();
+    assert_eq!(read, spec("body"));
+}

@@ -735,3 +735,21 @@ async fn the_spec_names_the_pull_request_s_branch_or_null() {
 async fn load(engine: &Engine, run: Uuid) -> Run {
     RunService::new(&engine.db).get(run).await.unwrap()
 }
+
+/// Neither what the runner gets nor what the agent reads names a number of
+/// lines: an agent treats one as binding.
+#[tokio::test]
+async fn a_runs_spec_names_no_line_limit() {
+    let (directory, engine, _, _, developer, artifacts) = plan_fixture("limits").await;
+    let run: Run = RunService::new(&engine.db).get(developer).await.unwrap();
+    let envelope = build_run_spec(&engine, &run).await.unwrap();
+    assert!(envelope["timeout_minutes"].is_number(), "{envelope}");
+    assert!(envelope.get("diff_line_limit").is_none(), "{envelope}");
+
+    let input = input_of(&engine, developer, &artifacts).await;
+    assert_eq!(
+        input["limits"],
+        serde_json::json!({ "wall_clock_minutes": 120 })
+    );
+    let _ = fs::remove_dir_all(directory);
+}
