@@ -165,6 +165,11 @@ function ProjectCard({
             <span key={repo.id} className="chip repo-chip">
               <Icon name="branch" size={11} />
               <span className="mono truncate">{repo.name}</span>
+              {repo.issueSync && repo.issueSync !== "off" ? (
+                <span title="Issues sync with GitHub">
+                  <Icon name="refresh" size={10} />
+                </span>
+              ) : null}
             </span>
           ))}
           {more > 0 ? <span className="chip mono">+{more}</span> : null}

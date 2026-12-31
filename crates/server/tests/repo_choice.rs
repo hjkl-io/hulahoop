@@ -1146,13 +1146,18 @@ async fn propose_split_accepts_the_full_name() {
 }
 
 /// `list_projects` gives a person (and Lumi) each project's repositories with
-/// their id and what the app shows: GitHub name, base, whether it is empty, and why its
-/// last fetch failed.
+/// their id and what the app shows: GitHub name, base, whether it is empty, why its
+/// last fetch failed, and how its issues are synced.
 #[tokio::test]
 async fn list_projects_lists_each_projects_repositories() {
     let f = fixture().await;
     f.on_github(f.web, "hjkl-io/hulahoop-web").await;
     f.empty_with(f.web, Some("The storefront.")).await;
+    let synced = format!(
+        r#"mutation {{ setRepoIssueSync(id: "{}", mode: "inbound") {{ id }} }}"#,
+        f.web
+    );
+    f.gql(synced).await.expect("the owner turns the sync on");
     let person = f.person_token().await;
     assert!(
         f.tool_names(&person)
@@ -1180,10 +1185,10 @@ async fn list_projects_lists_each_projects_repositories() {
     };
     assert_eq!(
         named("web"),
-        json!({"id": f.web, "name": "web", "full_name": "hjkl-io/hulahoop-web", "base": "trunk", "empty": true, "problem": null})
+        json!({"id": f.web, "name": "web", "full_name": "hjkl-io/hulahoop-web", "base": "trunk", "empty": true, "problem": null, "issue_sync": "inbound"})
     );
     assert_eq!(
         named("api"),
-        json!({"id": f.api, "name": "api", "full_name": null, "base": "main", "empty": false, "problem": null})
+        json!({"id": f.api, "name": "api", "full_name": null, "base": "main", "empty": false, "problem": null, "issue_sync": "off"})
     );
 }

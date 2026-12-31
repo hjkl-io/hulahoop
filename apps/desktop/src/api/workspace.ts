@@ -24,6 +24,10 @@ export interface Repo {
   fullName?: string | null;
   /** Why its newest finished fetch failed; null when it did not; absent where not loaded. */
   fetchProblem?: string | null;
+  /** How its issues are synced, `off` or `inbound`; absent where not loaded. */
+  issueSync?: string;
+  /** Why its issues could not be read, whatever `issueSync` is; null when nothing stands in the way. */
+  issueSyncProblem?: string | null;
 }
 
 export interface Agent {
@@ -89,7 +93,7 @@ export async function loadWorkspace(workspaceId?: string | null): Promise<Worksp
     data.workspaces.find((entry) => entry.id === workspaceId) ?? data.workspaces[0];
   if (!workspace) throw new Error("the server has no workspace yet");
   const projects = await gql<{ projects: Project[] }>(
-    `query ($id: UUID!) { projects(workspaceId: $id) { id name prefix color repos { id name remoteUrl vcs baseBookmark contractVersion fetchedAt description unlinkRefusal baseEmpty fullName fetchProblem toolFolders { id path onPath why state askedBy issueKey decidedBy createdAt decidedAt } } } }`,
+    `query ($id: UUID!) { projects(workspaceId: $id) { id name prefix color repos { id name remoteUrl vcs baseBookmark contractVersion fetchedAt description unlinkRefusal baseEmpty fullName fetchProblem issueSync issueSyncProblem toolFolders { id path onPath why state askedBy issueKey decidedBy createdAt decidedAt } } } }`,
     { id: workspace.id },
   );
   const agents = await gql<{ agents: Agent[] }>(
@@ -137,14 +141,20 @@ export interface NewRepo {
   description: string;
 }
 
+/** A project just created, with the ids its repositories got. */
+export interface CreatedProject {
+  id: string;
+  repos: { id: string; name: string }[];
+}
+
 /** The project, and the repositories it links, save together or not at all. */
 export async function createProject(
   workspaceId: string,
   input: { name: string; prefix: string; color: string; repos: NewRepo[] },
-): Promise<string> {
-  const data = await gql<{ createProject: { id: string } }>(
+): Promise<CreatedProject> {
+  const data = await gql<{ createProject: CreatedProject }>(
     `mutation ($workspaceId: UUID!, $name: String!, $prefix: String!, $color: String!, $repos: [NewRepoInput!]) {
-       createProject(workspaceId: $workspaceId, name: $name, prefix: $prefix, color: $color, repos: $repos) { id }
+       createProject(workspaceId: $workspaceId, name: $name, prefix: $prefix, color: $color, repos: $repos) { id repos { id name } }
      }`,
     {
       workspaceId,
@@ -152,7 +162,7 @@ export async function createProject(
       repos: input.repos.map(({ name, remoteUrl, baseBookmark }) => ({ name, remoteUrl, baseBookmark })),
     },
   );
-  return data.createProject.id;
+  return data.createProject;
 }
 
 export async function updateProject(id: string, name: string, color: string): Promise<void> {
@@ -241,6 +251,11 @@ export async function setBaseBookmark(id: string, bookmark: string): Promise<voi
     id,
     bookmark,
   });
+}
+
+/** Stores how a repository's issues are synced: `off` or `inbound`. */
+export async function setRepoIssueSync(id: string, mode: string): Promise<void> {
+  await gql(`mutation ($id: UUID!, $mode: String!) { setRepoIssueSync(id: $id, mode: $mode) { id } }`, { id, mode });
 }
 
 export async function fetchRepo(id: string): Promise<void> {

@@ -637,7 +637,13 @@
         "workspaceId": {}
       },
       "fields": {
-        "id": {}
+        "id": {},
+        "repos": {
+          "fields": {
+            "id": {},
+            "name": {}
+          }
+        }
       },
       "screens": [
         "Misc"
@@ -1987,6 +1993,22 @@
       ],
       "types": [
         "String"
+      ]
+    },
+    "setRepoIssueSync": {
+      "args": {
+        "id": {},
+        "mode": {}
+      },
+      "fields": {
+        "id": {}
+      },
+      "screens": [
+        "Misc"
+      ],
+      "types": [
+        "String",
+        "UUID"
       ]
     },
     "setWorkflow": {
@@ -3509,6 +3531,8 @@
             "fetchedAt": {},
             "fullName": {},
             "id": {},
+            "issueSync": {},
+            "issueSyncProblem": {},
             "name": {},
             "remoteUrl": {},
             "toolFolders": {

@@ -67,6 +67,7 @@ export {
   loadGithubInstallations,
   addRepo,
   setBaseBookmark,
+  setRepoIssueSync,
   fetchRepo,
   loadModels,
 } from "./api/workspace";

@@ -108,6 +108,20 @@ async fn the_installations_are_read_with_their_grants_and_repository_selection()
     assert!(!auth.is_empty());
 }
 
+/// Reading issues is what brings them in as tasks, so the list says so; the
+/// level asked for stays `read`.
+#[test]
+fn the_issues_permission_says_it_brings_issues_in_as_tasks() {
+    let checked = check_permissions(&serde_json::json!({ "issues": "read" }));
+    let issues = checked.iter().find(|p| p.key == "issues").unwrap();
+    assert_eq!(
+        issues.serves,
+        "Bringing a repository's issues in as tasks, and agents reading issues and pull request comments"
+    );
+    assert_eq!(issues.needed, "read");
+    assert!(issues.ok);
+}
+
 #[test]
 fn a_needed_permission_is_granted_missing_or_too_weak() {
     let checked = check_permissions(&serde_json::json!({

@@ -2,6 +2,7 @@
 //! mirror Hulahoop owns.
 
 use crate::db::{now_rfc3339, Db};
+use crate::issue_sync::IssueSync;
 use crate::model::Repo;
 use anyhow::{anyhow, Context, Result};
 use hulahoop_core::contract::one_line;
@@ -98,6 +99,35 @@ impl<'a> RepoService<'a> {
             .all(&self.db.orm)
             .await?;
         rows.into_iter().map(Repo::try_from).collect()
+    }
+
+    /// Every repository whose issues are synced, oldest first.
+    pub async fn syncing(&self) -> Result<Vec<Repo>> {
+        let rows = Repos::find()
+            .filter(Column::IssueSync.ne(IssueSync::Off.as_str()))
+            .order_by_asc(Column::CreatedAt)
+            .order_by_asc(Column::Id)
+            .all(&self.db.orm)
+            .await?;
+        rows.into_iter().map(Repo::try_from).collect()
+    }
+
+    /// How a repository's issues are synced. A missing repository is an error.
+    pub async fn issue_sync(&self, id: Uuid) -> Result<IssueSync> {
+        let stored: Option<String> = Repos::find_by_id(id)
+            .select_only()
+            .column(Column::IssueSync)
+            .into_tuple()
+            .one(&self.db.orm)
+            .await?;
+        IssueSync::parse(&stored.ok_or_else(|| anyhow!("repository {id} not found"))?)
+    }
+
+    /// Store how a repository's issues are synced. Who may choose it is the
+    /// engine's check, not this one's.
+    pub async fn set_issue_sync(&self, id: Uuid, mode: IssueSync) -> Result<()> {
+        self.set(id, Column::IssueSync, Expr::val(mode.as_str()))
+            .await
     }
 
     /// Attach a repository and return its id.

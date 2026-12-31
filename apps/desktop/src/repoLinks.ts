@@ -5,6 +5,8 @@ export interface DraftRepo extends NewRepo {
   id?: string;
   /** Unlinked in this dialog; it stays listed, and Save unlinks it. Only a saved repository is ever removed. */
   removed?: boolean;
+  /** How its issues are synced, as the person chose it here: `off` or `inbound`. */
+  issueSync: string;
 }
 
 /**
@@ -39,4 +41,28 @@ export function isLinked(repos: DraftRepo[], url: string): boolean {
 /** How many repositories stay linked after Save. */
 export function linkedCount(repos: DraftRepo[]): number {
   return repos.filter((repo) => !repo.removed).length;
+}
+
+/** The modes Save has to send: each saved repository whose mode is not the stored one. */
+export function syncChanges(
+  drafts: DraftRepo[],
+  stored: { id: string; issueSync?: string }[],
+): { id: string; mode: string }[] {
+  return drafts.flatMap(({ id, issueSync, removed }) => {
+    if (removed || id === undefined) return [];
+    const before = stored.find((repo) => repo.id === id)?.issueSync ?? "off";
+    return before === issueSync ? [] : [{ id, mode: issueSync }];
+  });
+}
+
+/**
+ * Gives each draft the id the server made for it, matched by name: the server
+ * may rewrite a url, and it promises no order.
+ */
+export function withCreatedIds(drafts: DraftRepo[], created: { id: string; name: string }[]): DraftRepo[] {
+  const left = [...created];
+  return drafts.map((draft) => {
+    const at = draft.removed ? -1 : left.findIndex((repo) => repo.name === draft.name);
+    return at === -1 ? draft : { ...draft, id: left.splice(at, 1)[0].id };
+  });
 }

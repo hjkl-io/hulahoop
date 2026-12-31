@@ -45,6 +45,8 @@ pub struct Model {
     pub base_empty: i64,
     #[sea_orm(column_type = "Text")]
     pub hub: String,
+    #[sea_orm(column_type = "Text")]
+    pub issue_sync: String,
 }
 
 #[derive(Copy, Clone, Debug, EnumIter, DeriveRelation)]

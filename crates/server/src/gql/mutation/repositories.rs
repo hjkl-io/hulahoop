@@ -4,7 +4,8 @@ use async_graphql::{Context, Object};
 use std::path::Path;
 use uuid::Uuid;
 
-use crate::gql::{access, engine, owner_only, repository, tool_folders};
+use crate::gql::{access, engine, owner_only, repository, signed_in, tool_folders};
+use crate::issue_sync::IssueSync;
 use crate::model::*;
 use crate::services::releases::ReleaseHistoryService;
 use crate::services::repos::settings::Edit;
@@ -129,6 +130,22 @@ impl RepositoryMutations {
             cache_variables,
         };
         repository::set_settings(ctx, id, edit).await
+    }
+
+    /// An owner chooses how a repository's issues are synced: `off` or
+    /// `inbound`. Inbound needs a remote on a code hub.
+    async fn set_repo_issue_sync(
+        &self,
+        ctx: &Context<'_>,
+        id: Uuid,
+        mode: String,
+    ) -> async_graphql::Result<Repo> {
+        let by = signed_in(ctx)?;
+        let mode = IssueSync::parse(&mode)?;
+        engine(ctx)
+            .set_issue_sync(by, id, mode)
+            .await
+            .map_err(|e| async_graphql::Error::new(e.to_string()))
     }
 
     async fn add_tool_folder(

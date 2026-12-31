@@ -43,7 +43,7 @@ pub(crate) enum Undo {
 
 /// Every tool with an entry below, reading or changing.
 #[cfg(test)]
-const DECLARED: [&str; 68] = [
+const DECLARED: [&str; 69] = [
     "list_artifacts",
     "list_releases",
     "preview_release",
@@ -112,6 +112,7 @@ const DECLARED: [&str; 68] = [
     "write_release_notes",
     "read_decision_model",
     "set_decision_bar",
+    "set_issue_sync",
 ];
 
 const fn change(verb: &'static str, rest: &'static str, undo: Undo) -> Effect {
@@ -221,6 +222,7 @@ pub(crate) fn effect(tool: &str) -> Effect {
         "set_decision_bar" => {
             asked_and_undone("set how sure the decision model must be", " to {bar}")
         }
+        "set_issue_sync" => asked_and_undone("set issue sync", " on {repository} to {mode}"),
         "save_note" => asked_and_undone("remembered", ": {title}"),
         "forget_note" => asked_only("forgot a note", ""),
         _ => change("made a change to", "", Undo::WhenOffered),
