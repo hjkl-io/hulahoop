@@ -18,9 +18,9 @@ impl Engine {
             .await?
             .ok_or_else(|| anyhow!("the task's repository has no GitHub remote to ask"))?;
         let pull = self
-            .read_github(&repo, |github| {
+            .read_hub(&repo, |hub| {
                 let (owner, name) = (repo.owner.clone(), repo.name.clone());
-                async move { github.pull(&owner, &name, number).await }
+                async move { hub.pull(&owner, &name, number).await }
             })
             .await?;
         Ok(merge_state(&pull))

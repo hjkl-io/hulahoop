@@ -6,7 +6,7 @@ use super::{clone_url, host_path};
 use crate::branches;
 use crate::engine::Engine;
 use crate::mcp;
-use crate::model::{Issue, RunnerJob};
+use crate::model::{Issue, Repo, RunnerJob};
 use crate::services::releases::ReleaseHistoryService;
 use crate::services::{IssueService, RepoService, RunService, RunnerJobService};
 use serde_json::{json, Value};
@@ -35,14 +35,14 @@ pub(super) async fn build_job_spec(engine: &Engine, job: &RunnerJob) -> anyhow::
         Some(json!({
             "number": payload.get("number"),
             "sha": payload.get("sha"),
-            "app_token": engine.github_token().await?,
+            "app_token": job_grant(engine, &repo).await?,
         }))
     } else if job.kind == "review_pr" {
         Some(json!({
             "number": payload.get("number"),
             "verdict": payload.get("verdict"),
             "body": payload.get("body"),
-            "app_token": engine.github_token().await?,
+            "app_token": job_grant(engine, &repo).await?,
         }))
     } else if job.kind == "open_pr" {
         let run_id = payload
@@ -76,7 +76,7 @@ pub(super) async fn build_job_spec(engine: &Engine, job: &RunnerJob) -> anyhow::
                     "attempt": run.as_ref().map(|r| r.attempt),
                     "title": text.as_ref().map(|(title, _)| title),
                     "body": text.as_ref().map(|(_, body)| body),
-                    "app_token": engine.github_token().await?,
+                    "app_token": job_grant(engine, &repo).await?,
                 }))
             }
             None => None,
@@ -122,6 +122,7 @@ pub(super) async fn build_job_spec(engine: &Engine, job: &RunnerJob) -> anyhow::
         "clone_url": clone_url(&repo),
         "clone_token": clone_token(engine, &repo).await,
         "repo_id": repo.id,
+        "hub": repo.hub,
         "vcs": repo.vcs,
         "remote_url": repo.remote_url,
         "environment": repo.environment,
@@ -140,6 +141,13 @@ pub(super) async fn build_job_spec(engine: &Engine, job: &RunnerJob) -> anyhow::
         "sandbox": engine.sandbox_mode(),
         "pull_request": pull_request,
     }))
+}
+
+/// What a pull request job is given to act as Hulahoop's own login on the
+/// repository's hub; none when no usable login is stored.
+async fn job_grant(engine: &Engine, repo: &Repo) -> anyhow::Result<Option<String>> {
+    let login = engine.hubs.get(&repo.hub)?.login(engine).await?;
+    login.map(|login| login.job_grant()).transpose()
 }
 
 /// The newest line commit recorded for a fetch's repository, so the runner

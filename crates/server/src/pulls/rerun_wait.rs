@@ -10,8 +10,7 @@
 
 use super::{CiState, LinkedRepo};
 use crate::engine::Engine;
-use crate::github::Github;
-use crate::hub::{CiRun, HubError};
+use crate::hub::{CiRun, Hub, HubError};
 use crate::services::pull_requests::RememberedRerun;
 use crate::services::PullRequestService;
 use anyhow::Result;
@@ -76,7 +75,7 @@ impl Engine {
     /// no request.
     pub(super) async fn rerun_wait(
         &self,
-        github: &Github,
+        hub: &dyn Hub,
         repo: &LinkedRepo,
         number: i64,
         head: &str,
@@ -91,7 +90,7 @@ impl Engine {
         }
         let mut runs = Vec::with_capacity(remembered.len());
         for row in remembered {
-            let run = read_run(github, repo, row.run_id).await?;
+            let run = read_run(hub, repo, row.run_id).await?;
             let shown = seen(row.attempt, run.as_ref());
             runs.push((row, shown));
         }
@@ -130,8 +129,8 @@ impl Engine {
 /// One workflow run, or `None` when GitHub would not say: the sync can read
 /// as the App, which may not be allowed to read Actions. A rate limit stops
 /// the caller, as every other read does.
-async fn read_run(github: &Github, repo: &LinkedRepo, run_id: i64) -> Result<Option<CiRun>> {
-    match github.workflow_run(&repo.owner, &repo.name, run_id).await {
+async fn read_run(hub: &dyn Hub, repo: &LinkedRepo, run_id: i64) -> Result<Option<CiRun>> {
+    match hub.ci_run(&repo.owner, &repo.name, run_id).await {
         Ok(run) => Ok(Some(run)),
         Err(error) if HubError::rate_limit(&error).is_some() => Err(error),
         Err(error) => {

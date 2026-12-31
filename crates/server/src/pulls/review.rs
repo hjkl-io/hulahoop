@@ -4,12 +4,12 @@ use anyhow::{anyhow, bail, Result};
 use async_graphql::ID;
 use chrono::Utc;
 use hulahoop_core::IssueStatus;
-use serde_json::Value;
 use uuid::Uuid;
 
 use super::detail_out::detail_of;
 use super::{DiffSide, PullRequestComment, PullRequestDetail, ReviewEvent, NO_TOKEN_REASON};
 use crate::engine::Engine;
+use crate::hub::{NewLineComment, NewReview};
 use crate::services::pull_requests::PendingComment;
 use crate::services::{IssueService, PullRequestService};
 
@@ -46,10 +46,10 @@ impl Engine {
         if path.trim().is_empty() || line < 1 {
             bail!("a comment belongs on a line of a file");
         }
-        if self.linked_repo(repo_id).await?.is_none() {
+        let Some(repo) = self.linked_repo(repo_id).await? else {
             bail!("no linked GitHub repository has id {repo_id}");
-        }
-        let login = self.token_row().await?.map(|row| row.login);
+        };
+        let login = self.token_row(&repo.hub).await?.map(|row| row.login);
         let row = PendingComment {
             id: Uuid::now_v7(),
             path: path.to_string(),
@@ -87,7 +87,7 @@ impl Engine {
             .linked_repo(repo_id)
             .await?
             .ok_or_else(|| anyhow!("no linked GitHub repository has id {repo_id}"))?;
-        let Some((github, login)) = self.personal_github().await? else {
+        let Some((hub, login)) = self.personal_hub(&repo).await? else {
             bail!("{NO_TOKEN_REASON}");
         };
         let pending = PullRequestService::new(&self.db)
@@ -99,22 +99,20 @@ impl Engine {
         if event == ReviewEvent::RequestChanges && note.is_none() && pending.is_empty() {
             bail!("a change request needs a note or at least one line comment");
         }
-        let comments: Vec<Value> = pending
+        let comments: Vec<NewLineComment> = pending
             .iter()
-            .map(|comment| {
-                serde_json::json!({
-                    "path": comment.path,
-                    "line": comment.line,
-                    "side": comment.side,
-                    "body": comment.body,
-                })
+            .map(|comment| NewLineComment {
+                path: &comment.path,
+                line: comment.line,
+                side: &comment.side,
+                body: &comment.body,
             })
             .collect();
 
         // The same gate the buttons show, on what GitHub says now. The rest of
         // the detail is read beside it, so nothing is read after the review.
         let mut read = self
-            .read_detail(&github, &repo, number, Some(&login))
+            .read_detail(hub.as_ref(), &repo, number, Some(&login))
             .await?;
         let blocked = match event {
             ReviewEvent::Approve => &read.fresh.gate.approve_blocked_reason,
@@ -127,16 +125,12 @@ impl Engine {
             .last_merge_method(repo_id)
             .await?;
 
-        let sent = github
-            .create_review(
-                &repo.owner,
-                &repo.name,
-                number,
-                event.as_github(),
-                note,
-                &comments,
-            )
-            .await?;
+        let review = NewReview {
+            approve: event == ReviewEvent::Approve,
+            note,
+            comments: &comments,
+        };
+        let sent = hub.review(&repo.owner, &repo.name, number, &review).await?;
 
         // GitHub has the review. Nothing below may turn that into a failure
         // the person would retry, sending the same review twice: what goes

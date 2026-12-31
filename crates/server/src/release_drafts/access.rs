@@ -3,14 +3,16 @@
 //! never a person's token.
 
 use crate::engine::Engine;
-use crate::github::level_rank;
+use crate::github;
 use crate::github::releases::installation_grants_at;
+use crate::github::{level_rank, Github};
 use crate::hub::http_client;
 use crate::model::Repo;
 use crate::pulls::LinkedRepo;
 use crate::services::{MemberService, ProjectService, RepoService};
 use anyhow::{bail, Result};
 use serde_json::Value;
+use std::future::Future;
 use uuid::Uuid;
 
 /// What publishing needs from the connection on one repository.
@@ -80,6 +82,17 @@ impl Engine {
             repo: linked,
             jwt,
         }))
+    }
+
+    /// [`Engine::read_as`] with GitHub's own client: the release calls are not
+    /// part of the hub traits.
+    pub(super) async fn read_github<T, F, Fut>(&self, repo: &LinkedRepo, read: F) -> Result<T>
+    where
+        F: Fn(Github) -> Fut,
+        Fut: Future<Output = Result<T>>,
+    {
+        self.read_as(repo, |token| github::client(self, token), read)
+            .await
     }
 }
 

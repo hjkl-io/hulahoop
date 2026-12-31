@@ -134,9 +134,9 @@ impl Engine {
     ) -> Result<Asked> {
         let pulls = PullRequestService::new(&self.db);
         let read = self
-            .read_github(repo, |github| {
+            .read_hub(repo, |hub| {
                 let (owner, name) = (repo.owner.clone(), repo.name.clone());
-                async move { github.pull(&owner, &name, number).await }
+                async move { hub.pull(&owner, &name, number).await }
             })
             .await;
         let pull: HubPull = match read {

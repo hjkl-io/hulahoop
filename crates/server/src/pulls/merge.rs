@@ -33,7 +33,7 @@ impl Engine {
             .linked_repo(repo_id)
             .await?
             .ok_or_else(|| anyhow!("no linked GitHub repository has id {repo_id}"))?;
-        let Some((github, login)) = self.personal_github().await? else {
+        let Some((hub, login)) = self.personal_hub(&repo).await? else {
             bail!("{NO_TOKEN_REASON}");
         };
         let seen = match head_sha.map(str::trim).filter(|sha| !sha.is_empty()) {
@@ -45,7 +45,7 @@ impl Engine {
                 .filter(|sha| !sha.is_empty()),
         };
         let fresh = self
-            .fresh_pull(&github, &repo, number, Some(&login))
+            .fresh_pull(hub.as_ref(), &repo, number, Some(&login))
             .await?;
         if let Some(reason) = &fresh.gate.merge_blocked_reason {
             bail!("{reason}");
@@ -63,7 +63,7 @@ impl Engine {
                 "New commits were pushed to #{number} since you looked; review them before merging"
             );
         }
-        let merged = github
+        let merged = hub
             .merge(&repo.owner, &repo.name, number, method.into(), &sha)
             .await?;
 

@@ -1,8 +1,7 @@
 //! What is wrong with a pull request, for a rework turn: failing checks and unresolved review comments.
 
 use crate::engine::Engine;
-use crate::github::Github;
-use crate::hub::{HubCheck, HubChecks, HubPull};
+use crate::hub::{CheckDetails, HubCheck, HubChecks, HubPull};
 use anyhow::Result;
 use futures::future;
 use hulahoop_core::runspec::{CheckAnnotation, FailingCheck, PullRequestInput, ReviewCommentInput};
@@ -10,18 +9,22 @@ use std::collections::HashMap;
 use uuid::Uuid;
 
 /// The notes of every failing check that has some, by the check's id. One
-/// that cannot be read leaves its check without them.
+/// that cannot be read leaves its check without them, and a hub that keeps no
+/// notes is not asked.
 async fn notes_of(
-    github: &Github,
+    details: Option<&dyn CheckDetails>,
     owner: &str,
     repo: &str,
     checks: &[HubCheck],
 ) -> HashMap<i64, Vec<CheckAnnotation>> {
+    let Some(details) = details else {
+        return HashMap::new();
+    };
     let reads = checks
         .iter()
         .filter(|check| is_failing(check) && check.notes > 0)
         .filter_map(|check| check.id)
-        .map(|id| async move { (id, github.check_notes(owner, repo, id).await) });
+        .map(|id| async move { (id, details.check_notes(owner, repo, id).await) });
     let mut out = HashMap::new();
     for (id, notes) in future::join_all(reads).await {
         match notes {
@@ -99,16 +102,16 @@ impl Engine {
         let Some(repo) = self.linked_repo(repo_id).await? else {
             return Ok(None);
         };
-        self.read_github(&repo, |github| {
+        self.read_hub(&repo, |hub| {
             let (o, r) = (repo.owner.clone(), repo.name.clone());
             async move {
-                let pull = github.pull(&o, &r, number).await?;
+                let pull = hub.pull(&o, &r, number).await?;
                 let head = pull.head_sha.as_str();
                 let (checks, comments) = futures::try_join!(
-                    github.checks(&o, &r, head),
-                    github.unresolved_comments(&o, &r, number),
+                    hub.checks(&o, &r, head),
+                    hub.unresolved_comments(&o, &r, number),
                 )?;
-                let notes = notes_of(&github, &o, &r, &checks.checks).await;
+                let notes = notes_of(hub.check_details(), &o, &r, &checks.checks).await;
                 Ok(feedback_from(&pull, &checks, &notes, comments))
             }
         })

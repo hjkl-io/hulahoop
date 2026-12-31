@@ -4,6 +4,7 @@
 
 use super::ReleaseRead;
 use crate::engine::Engine;
+use crate::github;
 use crate::github::{installation_token_at, Github, TokenScope};
 use crate::hub::{http_client, HubError};
 use crate::model::Repo;
@@ -138,7 +139,7 @@ impl Engine {
             &TokenScope::release(grant.workflows),
         )
         .await?;
-        Ok(Ok((self.github(&token), grant.repo)))
+        Ok(Ok((github::client(self, &token), grant.repo)))
     }
 
     async fn existing_page(

@@ -4,7 +4,7 @@ use super::credentials::issued_refresh;
 use super::{clone_url, host_path};
 use crate::connectors::Credential;
 use crate::engine::Engine;
-use crate::github::TokenScope;
+use crate::hub::TokenUse;
 use crate::model::{Issue, Repo, Run};
 use crate::services::comments::Said;
 use crate::services::{ArtifactService, CommentService, RepoService, RunService};
@@ -52,7 +52,7 @@ pub(super) async fn project_repos_envelope(
 }
 
 pub(super) async fn clone_token(engine: &Engine, repo: &Repo) -> Option<String> {
-    engine.repo_token(repo, &TokenScope::clone()).await
+    engine.repo_token(repo, TokenUse::Clone).await
 }
 
 /// What GitHub says is wrong with the task's pull request. Best effort: a

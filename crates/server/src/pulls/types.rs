@@ -212,15 +212,6 @@ impl From<MergeMethod> for MergeHow {
     }
 }
 
-impl ReviewEvent {
-    pub(super) fn as_github(self) -> &'static str {
-        match self {
-            Self::Approve => "APPROVE",
-            Self::RequestChanges => "REQUEST_CHANGES",
-        }
-    }
-}
-
 impl DiffSide {
     pub(super) fn as_github(self) -> &'static str {
         match self {
