@@ -207,8 +207,9 @@ tests/e2e/loop.sh       # a whole task through the workflow with a scripted agen
 GitHub is the only code hub today. In the server, a new one implements the
 traits `Hub`, `HubKind` and `HubLogin` from `crates/server/src/hub.rs` in a
 module of its own, as `crates/server/src/github/` does, and is registered in
-`Hubs::default()` (`crates/server/src/hub/registry.rs`). The runner's side, a
-trait `HostHub` chosen by `host_hub`, is coming and is not in the tree yet.
+`Hubs::default()` (`crates/server/src/hub/registry.rs`). In the runner, it
+implements `HostHub` and gets an arm in `host_hub`, both in
+`crates/runner/src/exec/hub.rs`.
 
 Requesting reviewers (`ReviewerRequests`) and check details (`CheckDetails`)
 are optional: `crates/server/src/hub/tests/open_to_merge.rs` runs a task from

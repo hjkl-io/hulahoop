@@ -11,6 +11,7 @@ workspace = true
 [dependencies]
 hulahoop-core = { path = "../core" }
 anyhow.workspace = true
+async-trait = "0.1"
 base64.workspace = true
 tokio.workspace = true
 serde.workspace = true

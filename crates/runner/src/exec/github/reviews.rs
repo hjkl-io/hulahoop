@@ -6,13 +6,13 @@ use super::*;
 use std::collections::BTreeMap;
 
 /// The pull request's reviews, oldest first, as GitHub lists them.
-pub(super) async fn read_reviews(
-    http: &reqwest::Client,
-    token: &str,
-    owner: &str,
-    repo: &str,
-    number: i64,
-) -> Result<Vec<Value>> {
+async fn read_reviews(http: &reqwest::Client, at: PullAt<'_>) -> Result<Vec<Value>> {
+    let PullAt {
+        token,
+        owner,
+        repo,
+        number,
+    } = at;
     let response = http
         .get(format!(
             "{}/repos/{owner}/{repo}/pulls/{number}/reviews?per_page=100",
@@ -43,12 +43,9 @@ pub(super) async fn read_reviews(
 /// author and counts only those that are still the last word.
 pub(super) async fn open_change_requests(
     http: &reqwest::Client,
-    token: &str,
-    owner: &str,
-    repo: &str,
-    number: i64,
+    at: PullAt<'_>,
 ) -> Result<Vec<String>> {
-    let reviews = read_reviews(http, token, owner, repo, number).await?;
+    let reviews = read_reviews(http, at).await?;
     let mut latest: BTreeMap<String, String> = BTreeMap::new();
     for review in &reviews {
         let author = review["user"]["login"].as_str().unwrap_or("someone");
@@ -67,16 +64,16 @@ pub(super) async fn open_change_requests(
 
 /// A review the app cannot file on its own pull request still has to be visible,
 /// so it is posted as a comment carrying the same verdict.
-pub(super) async fn comment_on_pull_request(
-    http: &reqwest::Client,
-    token: &str,
-    owner: &str,
-    repo: &str,
-    number: i64,
-    event: &str,
-    body: &str,
-) -> Result<Value> {
-    let headline = if event == "APPROVE" {
+async fn comment_on_pull_request(http: &reqwest::Client, verdict: Verdict<'_>) -> Result<Value> {
+    let Verdict {
+        token,
+        owner,
+        repo,
+        number,
+        approved,
+        body,
+    } = verdict;
+    let headline = if approved {
         "**Reviewer verdict: approved**"
     } else {
         "**Reviewer verdict: changes requested**"
@@ -110,37 +107,28 @@ pub(super) async fn comment_on_pull_request(
 
 /// The reviewer's verdict as a GitHub review, so the pull request carries who
 /// approved it instead of appearing approved by nobody.
-pub(in crate::exec) async fn job_review_pr(spec: &Value) -> Result<Value> {
-    let pull = &spec["pull_request"];
-    let number = pull["number"]
-        .as_i64()
-        .context("the review needs a pull request number")?;
-    let token = pull["app_token"].as_str().context(
-        "no GitHub app is stored, or its key cannot sign, so the loop cannot review as itself",
-    )?;
-    let remote = spec["remote_url"]
-        .as_str()
-        .context("this repository has no origin remote, so there is no pull request to review")?;
-    let (owner, name) = github_remote(remote)?;
-    let verdict = pull["verdict"].as_str().unwrap_or("changes_requested");
-    let event = if verdict == "approved" {
+pub(super) async fn post_review(http: &reqwest::Client, verdict: Verdict<'_>) -> Result<Value> {
+    let Verdict {
+        token,
+        owner,
+        repo,
+        number,
+        approved,
+        body,
+    } = verdict;
+    let event = if approved {
         "APPROVE"
     } else {
         "REQUEST_CHANGES"
     };
-    let body = pull["body"].as_str().unwrap_or("");
-    let http = reqwest::Client::builder()
-        .timeout(Duration::from_secs(30))
-        .build()?;
-    let installation = installation_token(&http, token, &owner, &name).await?;
     let response = http
         .post(format!(
-            "{}/repos/{owner}/{name}/pulls/{number}/reviews",
+            "{}/repos/{owner}/{repo}/pulls/{number}/reviews",
             github_api()
         ))
         .header("accept", "application/vnd.github+json")
         .header("user-agent", "hulahoop")
-        .bearer_auth(&installation)
+        .bearer_auth(token)
         .json(&json!({ "event": event, "body": body }))
         .send()
         .await
@@ -171,16 +159,7 @@ pub(in crate::exec) async fn job_review_pr(spec: &Value) -> Result<Value> {
         // every branch here is pushed by the one app. The verdict still belongs on
         // the pull request, so it goes as a comment instead of vanishing.
         if detail.contains("your own pull request") {
-            return comment_on_pull_request(
-                &http,
-                &installation,
-                &owner,
-                &name,
-                number,
-                event,
-                body,
-            )
-            .await;
+            return comment_on_pull_request(http, verdict).await;
         }
         bail!("github refused the review ({status}): {detail}");
     }

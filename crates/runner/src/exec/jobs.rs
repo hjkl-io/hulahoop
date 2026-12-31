@@ -97,6 +97,7 @@ pub(super) async fn job_forget_mirror(data_dir: &Path, spec: &Value) -> Result<V
 /// moved on since the head was made cannot be moved to it without dropping
 /// work, so that is refused and reported.
 pub(super) fn job_land(repo_path: &Path, spec: &Value) -> Result<Value> {
+    let hub = host_hub(spec)?;
     let base = spec["base_bookmark"].as_str().unwrap_or("main").trim();
     let revision = spec["payload"]["revision"]
         .as_str()
@@ -114,7 +115,7 @@ pub(super) fn job_land(repo_path: &Path, spec: &Value) -> Result<Value> {
         .args(["git", "push", "--bookmark", base])
         .current_dir(repo_path);
     if let Some(token) = spec["clone_token"].as_str() {
-        command.envs(git_auth(token));
+        command.envs(hub.git_auth(token));
     }
     let output = output_within(&mut command, NETWORK_TIMEOUT).context("running jj git push")?;
     if !output.status.success() {

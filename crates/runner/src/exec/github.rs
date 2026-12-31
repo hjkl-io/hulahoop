@@ -1,20 +1,15 @@
-//! Talking to the repository's host: pushing, opening and updating pull requests,
-//! watching their checks and reviewing them.
+//! GitHub behind the runner's [`HostHub`]: its addresses, its credentials and
+//! the requests that open, update, review and watch a pull request there.
 
 use super::*;
+use hulahoop_core::github_api;
 
 mod checks;
-mod published;
+mod hub;
 mod pull_request;
 mod repository;
 mod reviews;
-mod watch;
 
-use checks::failing_checks;
-use published::{push_keeping_published, Push};
-use pull_request::push_commit;
-use repository::installation_token;
-pub(super) use repository::{git_auth, github_remote, host_repository};
-pub(super) use reviews::job_review_pr;
-use reviews::open_change_requests;
-pub(super) use watch::job_watch_checks;
+pub(super) use hub::Github;
+#[cfg(test)]
+pub(super) use repository::github_remote;

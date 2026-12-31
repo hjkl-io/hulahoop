@@ -114,6 +114,7 @@ impl Fixture {
 
     fn push<'a>(&self, head: &'a str, branch: &'a str, existing: bool) -> Push<'a> {
         Push {
+            hub: host_hub(&Value::Null).unwrap(),
             token: "test-token",
             owner: "acme",
             repo: "widgets",
