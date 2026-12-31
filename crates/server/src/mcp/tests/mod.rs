@@ -3,6 +3,7 @@ mod comment_resume;
 mod decision_bar;
 mod effects;
 mod first_words;
+mod issue_sync;
 mod marker;
 mod notes;
 mod pull_actions;

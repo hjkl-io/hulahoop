@@ -31,6 +31,7 @@ const SUBJECTS: Record<string, Subject> = {
       "loadGithubInstallations",
       "addRepo",
       "setBaseBookmark",
+      "setRepoIssueSync",
       "fetchRepo",
       "loadModels",
     ],

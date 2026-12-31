@@ -1,6 +1,6 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import type { Workspace } from "../api";
+import type { Project, Repo, Workspace } from "../api";
 
 const api = vi.hoisted(() => ({ gql: vi.fn() }));
 
@@ -32,11 +32,11 @@ const workspace: Workspace = {
   timeZone: null,
 };
 
-function projects(extra: Record<string, unknown>) {
+function projects(extra: Record<string, unknown>, shown: Project[] = []) {
   return (
     <Projects
       {...extra}
-      projects={[]}
+      projects={shown}
       issues={[]}
       milestones={[]}
       workspace={workspace}
@@ -62,5 +62,24 @@ describe("Projects page, asked to create from the menu", () => {
     render(projects({ createRequested: false, onCreateHandled }));
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(onCreateHandled).not.toHaveBeenCalled();
+  });
+});
+
+describe("Projects page, a repository whose issues sync", () => {
+  const repo = (id: string, name: string, issueSync?: string) =>
+    ({ id, name, remoteUrl: `https://github.com/acme/${name}.git`, vcs: "jj", baseBookmark: "main", issueSync }) as unknown as Repo;
+  const shop = (repos: Repo[]): Project => ({ id: "p1", name: "Shop", prefix: "SHP", color: "#2f7ad8", repos });
+  const chip = (name: string) => screen.getByText(name).closest(".repo-chip") as HTMLElement;
+
+  it("shows the sync icon on that repository's chip and on no other", () => {
+    render(projects({}, [shop([repo("r1", "api", "inbound"), repo("r2", "web", "off")])]));
+    expect(within(chip("api")).getByTitle("Issues sync with GitHub").querySelector("svg")).toBeTruthy();
+    expect(within(chip("web")).queryByTitle("Issues sync with GitHub")).toBeNull();
+  });
+
+  it("shows none when the server gave no mode", () => {
+    render(projects({}, [shop([repo("r1", "api")])]));
+    expect(chip("api")).toBeTruthy();
+    expect(screen.queryByTitle("Issues sync with GitHub")).toBeNull();
   });
 });

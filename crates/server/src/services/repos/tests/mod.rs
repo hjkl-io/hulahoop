@@ -9,6 +9,7 @@ use tokio::time;
 
 mod environment_backfill;
 mod hub;
+mod issue_sync;
 mod onboarding_migration;
 mod recording;
 mod recordings_backfill;

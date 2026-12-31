@@ -9,7 +9,7 @@ use crate::mcp::tools::{self, Kind};
 use uuid::Uuid;
 
 /// The person tools Lumi uses only when a person asks in the conversation.
-const ASKED_ONLY_TOOLS: [&str; 17] = [
+const ASKED_ONLY_TOOLS: [&str; 18] = [
     "mark_task",
     "rerun_failed_checks",
     "update_branch",
@@ -21,6 +21,7 @@ const ASKED_ONLY_TOOLS: [&str; 17] = [
     "run_routine",
     "set_time_zone",
     "set_decision_bar",
+    "set_issue_sync",
     "save_note",
     "forget_note",
     "draft_release",
@@ -62,7 +63,7 @@ const FALLBACK_VERB: &str = "made a change to";
 
 /// Each changing tool's verb, rest and whether it can be undone (the plan's
 /// table P4, placeholders named as the tool's own required arguments).
-const CHANGES: [(&str, &str, &str, bool); 44] = [
+const CHANGES: [(&str, &str, &str, bool); 45] = [
     ("create_task", "created", "", true),
     ("comment", "commented on", "", true),
     ("comment_and_resume", "commented on and resumed", "", false),
@@ -133,6 +134,12 @@ const CHANGES: [(&str, &str, &str, bool); 44] = [
         "set_decision_bar",
         "set how sure the decision model must be",
         " to {bar}",
+        true,
+    ),
+    (
+        "set_issue_sync",
+        "set issue sync",
+        " on {repository} to {mode}",
         true,
     ),
     ("save_note", "remembered", ": {title}", true),
