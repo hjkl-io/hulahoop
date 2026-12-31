@@ -1,5 +1,5 @@
-//! A run's credential: which stored login an adapter is given, and its OAuth
-//! refresh before the run starts.
+//! A run's credential: which stored login an adapter is given, and, for a
+//! sign-in only Pi uses, its renewal before the run starts.
 
 use crate::connectors;
 use crate::connectors::Entry;
@@ -95,17 +95,23 @@ impl Engine {
         .into())
     }
 
-    /// A row's secrets, with its OAuth login refreshed first when it is about
-    /// to expire. Pi and Claude Code refresh an expired token themselves, and
-    /// providers rotate the refresh token on every use, so two runs (or the Lumi
-    /// lane beside a run) refreshing the same login would spend one refresh
-    /// token twice and lose the login. Refreshing here, one claim at a time per
-    /// row, hands every run a token with at least half an hour left. A refresh
-    /// that fails leaves the run on the stored login, as before.
+    /// A row's secrets. Only an entry with `renewed_at_claim` has a login about
+    /// to expire renewed here first; every other sign-in is handed over as
+    /// stored, and its harness renews it inside the run.
+    ///
+    /// Pi refreshes an expired token itself, and providers rotate the refresh
+    /// token on every use, so two Pi runs (or the Lumi lane beside a run)
+    /// refreshing the same login would spend one refresh token twice and lose
+    /// the login. Renewing here, one claim at a time per row, hands every run a
+    /// token with at least half an hour left. A renewal that fails leaves the
+    /// run on the stored login.
     async fn fresh_secrets(&self, entry: &'static Entry) -> Result<Option<Secrets>> {
         let Some(secrets) = self.secrets(entry).await? else {
             return Ok(None);
         };
+        if !entry.renewed_at_claim {
+            return Ok(Some(secrets));
+        }
         let Some(key) = entry.pi_provider else {
             return Ok(Some(secrets));
         };

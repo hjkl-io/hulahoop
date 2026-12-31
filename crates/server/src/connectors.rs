@@ -47,6 +47,12 @@ pub struct Entry {
     /// The key of this entry in Pi's `auth.json`, for entries that serve one
     /// provider's models in Pi.
     pub pi_provider: Option<&'static str>,
+    /// Whether the server renews this entry's stored sign-in itself, through Pi,
+    /// when a run is claimed with under half an hour left on it. True only for a
+    /// sign-in no harness but Pi uses. A sign-in Claude Code uses is renewed by
+    /// the harness inside the run, never here (docs/CONNECTORS.md, "How a
+    /// refreshed sign-in travels").
+    pub renewed_at_claim: bool,
 }
 
 pub const GROUP_SOURCE: &str = "Source control";
@@ -66,6 +72,7 @@ pub const ENTRIES: [Entry; 6] = [
         desc: "Connect with a GitHub App or a personal access token.",
         enables: "Pull requests and repositories",
         pi_provider: None,
+        renewed_at_claim: false,
     },
     Entry {
         id: "claude-sub",
@@ -77,6 +84,7 @@ pub const ENTRIES: [Entry; 6] = [
         desc: "Sign in with your Claude plan, or paste a token from `claude setup-token`.",
         enables: "Claude models in Claude Code and Pi",
         pi_provider: Some("anthropic"),
+        renewed_at_claim: false,
     },
     Entry {
         id: "claude-api",
@@ -88,6 +96,7 @@ pub const ENTRIES: [Entry; 6] = [
         desc: "Pay per token with an Anthropic API key.",
         enables: "Claude models in Claude Code and Pi",
         pi_provider: Some("anthropic"),
+        renewed_at_claim: false,
     },
     Entry {
         id: "codex-sub",
@@ -99,6 +108,7 @@ pub const ENTRIES: [Entry; 6] = [
         desc: "Sign in with your ChatGPT plan to use Codex models.",
         enables: "OpenAI Codex models in Pi",
         pi_provider: Some("openai-codex"),
+        renewed_at_claim: true,
     },
     Entry {
         id: "opencode-go",
@@ -110,6 +120,7 @@ pub const ENTRIES: [Entry; 6] = [
         desc: "Paste the API key from your OpenCode Go plan.",
         enables: "OpenCode Go models in Pi",
         pi_provider: Some("opencode-go"),
+        renewed_at_claim: false,
     },
     Entry {
         id: ENTRY,
@@ -121,6 +132,7 @@ pub const ENTRIES: [Entry; 6] = [
         desc: "Optional. A small model that reads how a turn ended and why a run failed. Use your OpenCode Go key, or paste an OpenRouter key.",
         enables: "Suggestions for turns that end without a verdict, and sharper failure reasons",
         pi_provider: None,
+        renewed_at_claim: false,
     },
 ];
 

@@ -96,9 +96,35 @@ A subscription sign-in is an access token and a refresh token, and a refresh can
 the old refresh token. Every run (and Lumi job) on one stored sign-in holds its own copy,
 so a refresh in one run must reach the others before their access token runs out.
 
-- The harness does the refresh, never Hulahoop. While it runs, the runner syncs the
-  home's login file with the server every `LOGIN_SYNC_SECS` (2 s):
-  `POST /internal/{runs|jobs}/{id}/credential/sync`. It hands over what the harness
+**Decision (2026-12-31): a Claude subscription is renewed by the harness that runs on
+it, inside the run, and never by the server.** That harness is Claude Code, or Pi when
+a person gave a Pi agent the Claude subscription. Pi may still be given one as a model
+source; Anthropic limits a subscription's quota more tightly outside Claude Code.
+
+The server does one renewal itself: a sign-in only Pi uses, which today is the Codex
+subscription (`renewed_at_claim` on the entry in `crates/server/src/connectors.rs`).
+When a run or Lumi job is claimed with under 30 minutes left on it, the server first
+renews it with `pi auth print-bearer-token`, in a private home that holds only that
+sign-in, one claim at a time per stored row. A renewal that fails leaves the run on the
+stored sign-in.
+
+A Claude sign-in close to its end, or past it, is handed over as stored:
+
+- Claude Code renews it from the refresh token when it starts. The runner's sync stores
+  the result within `LOGIN_SYNC_SECS`, and runs already going take it from there.
+- Two runs that start together may both try. The second is refused, ends with the
+  expired-session error, and is started once more in the same session on the synced
+  sign-in.
+- When the refresh token itself is no longer good, the run fails with `auth`, Hulahoop
+  runs the turn once more, and then the task is Blocked with "The Claude subscription
+  sign-in expired and could not be renewed. Sign in again in Connectors, then resume."
+  A Lumi job answers "authentication failed; check the model connector or renew its
+  login".
+
+How a renewal inside a run reaches the others:
+
+- While the harness runs, the runner syncs the home's login file with the server every
+  `LOGIN_SYNC_SECS` (2 s): `POST /internal/{runs|jobs}/{id}/credential/sync`. It hands over what the harness
   wrote and takes what another run stored since. The row's `login_version`, bumped
   with every stored refresh, tells a poll whether anything changed without opening
   the vault.

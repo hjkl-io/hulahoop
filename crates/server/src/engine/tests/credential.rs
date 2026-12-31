@@ -402,12 +402,65 @@ async fn a_refreshed_login_is_kept_only_when_newer_and_for_the_same_row() {
     let _ = fs::remove_dir_all(directory);
 }
 
-/// A login about to expire is refreshed once, centrally, before runs get
-/// it: two claims at once start Pi once and both carry the new login. A
-/// login with time left is not refreshed, and a refresh that fails leaves
-/// the run on the stored login.
+/// A Claude subscription is renewed by the harness inside the run: close to
+/// its end or past it, a claim hands over the stored sign-in and starts no Pi,
+/// for a Claude Code run and for a Pi run alike.
 #[tokio::test]
-async fn a_login_about_to_expire_is_refreshed_once_before_the_run() {
+async fn a_claude_subscription_about_to_expire_starts_no_pi() {
+    let (mut engine, directory) = engine().await;
+    // It counts every start, whatever it is asked to renew.
+    engine.pi_bin = fake_refreshing_pi(&directory, 0);
+    for left in [HOUR / 4, -HOUR] {
+        let expires = in_ms(left);
+        engine
+            .set_agent_oauth("claude-sub", &oauth("claude", expires), "signed in")
+            .await
+            .unwrap();
+
+        let claude_code = engine
+            .agent_credential(Adapter::ClaudeCode, None, Some("opus"))
+            .await
+            .unwrap();
+        assert_eq!(
+            refresh_calls(&directory),
+            0,
+            "a Claude Code claim with {left} ms left started Pi"
+        );
+        assert_eq!(claude_code.files.len(), 1);
+        assert_eq!(claude_code.files[0].0, ".claude/.credentials.json");
+        let file: Value = serde_json::from_str(&claude_code.files[0].1).unwrap();
+        let session = &file["claudeAiOauth"];
+        assert_eq!(session["accessToken"], "claude");
+        assert_eq!(session["refreshToken"], "claude-refresh");
+        assert_eq!(session["expiresAt"], expires);
+        let refresh = claude_code.refresh.expect("the run hands its renewal back");
+        assert_eq!(refresh.format, "claude");
+
+        let pi = engine
+            .agent_credential(Adapter::Pi, None, Some("anthropic/claude-sonnet-4-5"))
+            .await
+            .unwrap();
+        assert_eq!(
+            refresh_calls(&directory),
+            0,
+            "a Pi claim with {left} ms left started Pi"
+        );
+        assert_eq!(
+            auth_file(&pi),
+            json!({"anthropic": oauth("claude", expires)})
+        );
+        let refresh = pi.refresh.expect("the run hands its renewal back");
+        assert_eq!(refresh.key.as_deref(), Some("anthropic"));
+    }
+    let _ = fs::remove_dir_all(directory);
+}
+
+/// A sign-in only Pi uses is renewed once, centrally, before runs get it:
+/// two claims at once start Pi once and both carry the new login. A login
+/// with time left is not renewed, and a renewal that fails leaves the run on
+/// the stored login.
+#[tokio::test]
+async fn a_pi_only_login_about_to_expire_is_renewed_once_before_the_run() {
     let (mut engine, directory) = engine().await;
     engine.pi_bin = fake_refreshing_pi(&directory, 0);
     engine

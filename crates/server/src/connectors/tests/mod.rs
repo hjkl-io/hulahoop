@@ -45,6 +45,22 @@ fn each_entry_names_the_harnesses_it_powers() {
     assert!(harnesses("github").is_empty());
 }
 
+/// The server renews a sign-in itself only when no other harness could be
+/// using it. Claude Code renews the Claude subscription, which stays a model
+/// source for Pi all the same.
+#[test]
+fn only_a_sign_in_pi_alone_uses_is_renewed_at_claim() {
+    for entry in ENTRIES.iter().filter(|entry| entry.renewed_at_claim) {
+        assert_eq!(entry.kind, KIND_SUBSCRIPTION, "{}", entry.id);
+        assert!(entry.pi_provider.is_some(), "{}", entry.id);
+        assert_eq!(harnesses(entry.id), ["pi"], "{}", entry.id);
+    }
+    assert!(entry("codex-sub").unwrap().renewed_at_claim);
+    let claude = entry("claude-sub").unwrap();
+    assert!(!claude.renewed_at_claim);
+    assert_eq!(claude.pi_provider, Some("anthropic"));
+}
+
 /// Pi has no login of its own: it signs in through the per-provider
 /// entries only.
 #[test]
