@@ -736,10 +736,15 @@ button.link {
   border: 0;
   height: auto;
   padding: 0;
+  cursor: pointer;
 }
 
 button.link:hover {
   text-decoration: underline;
+}
+
+button.link:disabled {
+  cursor: default;
 }
 
 .row {
