@@ -4,7 +4,6 @@
 //! Nothing about the issue travels in argv or in the environment, because both
 //! leak into `ps` and into the agent's own tool output.
 
-use crate::DIFF_LINE_LIMIT;
 use serde::{Deserialize, Serialize};
 use std::fs;
 use std::io;
@@ -305,14 +304,12 @@ pub fn named_in_answer_note(asker: &str) -> String {
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct Limits {
     pub wall_clock_minutes: i64,
-    pub diff_line_limit: i64,
 }
 
 impl Default for Limits {
     fn default() -> Self {
         Self {
             wall_clock_minutes: crate::AGENT_WALL_CLOCK_MINUTES,
-            diff_line_limit: DIFF_LINE_LIMIT,
         }
     }
 }

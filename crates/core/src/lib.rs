@@ -52,7 +52,6 @@ pub const SETUP_FAILURE_OPENING: &str = "The repository's setup command";
 pub const LUMI_WALL_CLOCK_MINUTES: i64 = 10;
 pub const RUNS_PER_ISSUE: i64 = 12;
 pub const ARTIFACT_LIMIT_BYTES: u64 = 500 * 1024 * 1024;
-pub const DIFF_LINE_LIMIT: i64 = 2000;
 pub const SQLITE_BUSY_TIMEOUT_MS: i64 = 5000;
 /// How long after a run ends its events stay in the database before they are
 /// moved to the run's folder. A runner still streaming the last lines of a
@@ -373,7 +372,6 @@ string_enum!(Adapter {
 
 string_enum!(RunFlag {
     TouchedContract => "touched_contract",
-    LargeDiff => "large_diff",
     ArtifactLimit => "artifact_limit",
 });
 

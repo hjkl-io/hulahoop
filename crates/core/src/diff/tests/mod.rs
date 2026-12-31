@@ -46,3 +46,14 @@ fn generated_files_are_invisible() {
     assert!(summary.files.is_empty());
     assert_eq!(summary.added, 0);
 }
+
+#[test]
+fn a_long_diff_raises_no_flag() {
+    let mut patch = String::from("--- a/long.py\n+++ b/long.py\n@@ -0,0 +1,2500 @@\n");
+    for number in 0..2_500 {
+        patch.push_str(&format!("+line_{number} = {number}\n"));
+    }
+    let verdict = classify(&patch, &[]);
+    assert_eq!(verdict.summary.added, 2_500);
+    assert!(verdict.flags.is_empty(), "{:?}", verdict.flags);
+}

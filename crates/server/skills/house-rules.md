@@ -1,6 +1,6 @@
 ---
 name: house-rules
-description: Read at the start of every turn. What has to be true before a turn ends - which checks to run, who runs them, and what is never edited.
+description: Read at the start of every turn. What has to be true before a turn ends - which checks to run, who runs them, what is never edited, and how large a pull request may be.
 ---
 
 # House rules
@@ -21,3 +21,15 @@ These are this workspace's rules. A person can change them in the app.
 - `done` with a failing suite is a lie that costs a whole review cycle.
 - Do not edit the files that define the repository's environment or its setup
   and format commands; a run that changes one is flagged.
+
+## How large a pull request may be
+
+No line count decides this. Use these four rules.
+
+- Keep a pull request small enough to review in one sitting. When a task will
+  not fit, say so in the plan and propose a split then, before code is written.
+- A change that only moves code may be as large as the move needs.
+- Never redo finished work for its size: hand it over and say that it is large.
+- When a line of the plan conflicts with a check (a linter, a formatter, a
+  compiler warning), the check wins: do what the check needs, record the
+  departure in your closing message, and go on without asking.

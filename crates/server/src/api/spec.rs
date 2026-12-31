@@ -338,7 +338,6 @@ pub(super) async fn build_spec(engine: &Engine, run: &Run) -> anyhow::Result<(Va
         "commit_app_slug": engine.commit_identity().await?.1,
         "commit_agent_name": agent.name,
         "timeout_minutes": hulahoop_core::AGENT_WALL_CLOCK_MINUTES,
-        "diff_line_limit": hulahoop_core::DIFF_LINE_LIMIT,
         "prompt_revision": engine.prompt_revision(&prompt),
         // The run's only credential for the MCP endpoint. Not part of `RunSpec`,
         // so it never reaches `input.json`; the runner hands it to the agent

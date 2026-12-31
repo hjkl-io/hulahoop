@@ -90,6 +90,34 @@ fn the_contract_holds_the_protocol_and_the_starter_holds_the_policy() {
     }
 }
 
+/// The rules say how large a pull request may be, in words and not as a line
+/// count, and the contract leaves room for the departure they allow.
+#[test]
+fn the_starter_says_how_large_a_pull_request_may_be() {
+    // Both are wrapped prose, so a sentence may cross a line.
+    let unwrapped = |text: &str| text.split_whitespace().collect::<Vec<_>>().join(" ");
+    let rules = unwrapped(HOUSE_RULES);
+    let contract = unwrapped(CONTRACT);
+    for needle in [
+        "review in one sitting",
+        "propose a split then, before code is written",
+        "only moves code",
+        "Never redo finished work",
+        "the check wins",
+        "go on without asking",
+    ] {
+        assert!(rules.contains(needle), "the rules lack: {needle}");
+    }
+    assert!(
+        contract.contains("house rules allow"),
+        "the contract makes no exception for what the house rules allow"
+    );
+    for number in ["2,000", "2000"] {
+        assert!(!rules.contains(number), "the rules name {number}");
+        assert!(!contract.contains(number), "the contract names {number}");
+    }
+}
+
 /// A workspace starts with the house rules on every agent: a skill like
 /// any other, offered by a description that says every turn reads it.
 #[tokio::test]
