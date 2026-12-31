@@ -26,7 +26,7 @@ one.
 | --- | --- | --- |
 | Connect and list repositories | `HubKind::login`, `HubKind::client`, `HubKind::split_remote`, `HubLogin::repositories`, `Hub::account`, `Hub::repo_info`, `Hub::has_commits`, `Hub::can_list_pulls` | no |
 | Scoped credential | `HubLogin::token` with a `TokenUse` (`Clone`, `Repository`, `Agent`), no wider than the use needs; `HubLogin::job_grant`, what a runner job is given to act as the login | no |
-| Open a pull request, push | The runner's `open_pr` job. The server puts the hub's name (`hub`) and the login's grant (`pull_request.app_token`) in the job's spec. The runner's own interface, `HostHub`, is coming and is not in the tree yet; until then the runner talks to GitHub only | no |
+| Open a pull request, push | The runner's `open_pr` job. The server puts the hub's name (`hub`) and the login's grant (`pull_request.app_token`) in the job's spec. The runner's side is `HostHub` in `crates/runner/src/exec/hub.rs`, chosen from the spec's `hub` by `host_hub` and implemented for GitHub in `crates/runner/src/exec/github/hub.rs` | no |
 | Read | `Hub::recent_pulls`, `open_pulls`, `pull`, `files`, `reviews`, `line_comments`, `unresolved_comments`, `behind_by`, `branch_exists`; `HubLogin::bot_login` tells which pull requests are Hulahoop's own | `bot_login` may answer `None` |
 | Review | `Hub::review`, a verdict and its line comments together | no |
 | Request reviewers | `ReviewerRequests::request_reviewers`, offered through `Hub::reviewer_requests` | yes |

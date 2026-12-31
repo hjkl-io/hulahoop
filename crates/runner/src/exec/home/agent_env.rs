@@ -4,6 +4,7 @@ use super::credential::apply_credential;
 use super::seed::seed_home;
 use super::*;
 use crate::environment::{self, Environment};
+use crate::exec::hub::host_hub;
 use std::env;
 use std::fs;
 
@@ -94,8 +95,7 @@ pub(in crate::exec) fn agent_env(
         .as_str()
         .filter(|token| !token.is_empty())
     {
-        env.push(("GITHUB_TOKEN".into(), token.to_string()));
-        env.push(("GH_TOKEN".into(), token.to_string()));
+        env.extend(host_hub(spec)?.agent_env(token));
     }
     // The MCP endpoint and the run token that opens it go together: one without
     // the other is of no use to the agent.

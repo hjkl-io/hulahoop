@@ -13,15 +13,18 @@ pub(super) fn create_base(repo_path: &Path, spec: &Value, base: &str) -> Result<
     if url.is_empty() {
         return Ok(false);
     }
-    let token = spec["clone_token"].as_str();
-    let refs = git(repo_path, token, &["ls-remote", "--", url], &[])
+    let auth = match spec["clone_token"].as_str() {
+        Some(token) => host_hub(spec)?.git_auth(token),
+        None => Vec::new(),
+    };
+    let refs = git(repo_path, &auth, &["ls-remote", "--", url], &[])
         .context("asking the remote which branches it has")?;
     if !refs.trim().is_empty() {
         return Ok(false);
     }
     let commit = empty_commit(repo_path, spec)?;
     let target = format!("{commit}:refs/heads/{base}");
-    git(repo_path, token, &["push", "--", url, &target], &[]).map_err(|reason| {
+    git(repo_path, &auth, &["push", "--", url, &target], &[]).map_err(|reason| {
         anyhow!("This repository is empty and `{base}` could not be created: {reason:#}")
     })?;
     Ok(true)
@@ -40,28 +43,31 @@ fn empty_commit(repo_path: &Path, spec: &Value) -> Result<String> {
         ("GIT_COMMITTER_NAME", name),
         ("GIT_COMMITTER_EMAIL", email),
     ];
-    let tree = git(repo_path, None, &["mktree"], &[])?;
+    let tree = git(repo_path, &[], &["mktree"], &[])?;
     git(
         repo_path,
-        None,
+        &[],
         &["commit-tree", tree.trim(), "-m", "Initial commit"],
         &identity,
     )
     .map(|commit| commit.trim().to_string())
 }
 
-/// Runs git in `dir` with empty stdin, the token's auth when there is one and
+/// Runs git in `dir` with empty stdin, the hub's `auth` (empty for none) and
 /// `env`, for at most [`NETWORK_TIMEOUT`]; its stdout, or its stderr as the
 /// error.
-fn git(dir: &Path, token: Option<&str>, args: &[&str], env: &[(&str, String)]) -> Result<String> {
+fn git(
+    dir: &Path,
+    auth: &[(&'static str, String)],
+    args: &[&str],
+    env: &[(&str, String)],
+) -> Result<String> {
     let mut command = Command::new("git");
     command
         .args(args)
         .current_dir(dir)
-        .envs(env.iter().map(|(key, value)| (*key, value)));
-    if let Some(token) = token {
-        command.envs(git_auth(token));
-    }
+        .envs(env.iter().map(|(key, value)| (*key, value)))
+        .envs(auth.iter().map(|(key, value)| (*key, value)));
     let output = output_within(&mut command, NETWORK_TIMEOUT)
         .with_context(|| format!("running git {args:?}"))?;
     if !output.status.success() {
