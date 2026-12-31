@@ -2,23 +2,13 @@
 //! whether any of them are contract files.
 
 use crate::contract::{classify_path, is_excluded, PathVerdict};
-use crate::{RunFlag, DIFF_LINE_LIMIT};
+use crate::RunFlag;
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct DiffSummary {
     pub files: Vec<String>,
     pub added: i64,
     pub removed: i64,
-}
-
-impl DiffSummary {
-    pub fn changed_lines(&self) -> i64 {
-        self.added + self.removed
-    }
-
-    pub fn is_large(&self) -> bool {
-        self.changed_lines() > DIFF_LINE_LIMIT
-    }
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -77,9 +67,6 @@ pub fn classify(patch: &str, gated: &[String]) -> DiffVerdict {
             PathVerdict::Gated(flag) => flags.push(flag),
             PathVerdict::Allowed => {}
         }
-    }
-    if summary.is_large() {
-        flags.push(RunFlag::LargeDiff);
     }
     flags.sort_by_key(|flag| flag.as_str());
     flags.dedup();

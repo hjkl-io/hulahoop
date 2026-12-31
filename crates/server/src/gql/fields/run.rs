@@ -47,7 +47,9 @@ impl Run {
     }
 
     /// The diff the review screen renders, read from the artifact the server
-    /// wrote. Bounded: a diff is capped at the line limit, so this stays small.
+    /// wrote. Bounded in bytes: the runner cuts a final diff at a file boundary to
+    /// `COMPLETION_DIFF_LIMIT`, and the completion route takes no body over
+    /// `COMPLETION_BODY_LIMIT`.
     async fn diff(&self) -> async_graphql::Result<String> {
         let path = Path::new(&self.artifact_dir).join("diff.patch");
         match fs::read_to_string(&path).await {

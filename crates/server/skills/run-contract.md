@@ -139,9 +139,12 @@ and you are asked to plan it again. A parent has at most 8 unfinished
 sub-tasks.
 
 The plan is binding. If you must deviate from a decision in it, do not leave a
-note in the code and carry on: stop and ask a person with `ask_question`. A
-reviewer who finds an unapproved deviation asks a person with `ask_question` too,
-rather than repeating it as a finding.
+note in the code and carry on: stop and ask a person with `ask_question`. The
+exception is a departure the workspace's house rules allow without a question,
+such as a line of the plan that a required check rejects: make it, and record it
+in your handover. A reviewer who finds an unapproved deviation that the house
+rules do not allow asks a person with `ask_question` too, rather than repeating
+it as a finding.
 
 ## Reviewing
 
