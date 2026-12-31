@@ -42,6 +42,10 @@
 .qa-head strong {
   font-weight: 600;
 }
+/* The Answered chip is a button that jumps to the answer. */
+.qa-head button.chip {
+  cursor: pointer;
+}
 
 .qa-question .qa-head svg { color: var(--warn); }
 .qa-reason .qa-head svg { color: var(--bad); }

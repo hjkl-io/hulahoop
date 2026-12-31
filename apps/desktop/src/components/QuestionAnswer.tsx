@@ -80,9 +80,8 @@ export function QaComment({ comment, role, children }: {
   role: Exclude<CommentRole, { kind: "plain" }>;
   children: ReactNode;
 }) {
-  const open = (role.kind === "question" || role.kind === "reason") && role.state === "open";
   return (
-    <li className={`act qa qa-${role.kind}${open ? " qa-open" : ""}`} id={`comment-${comment.id}`} tabIndex={-1}>
+    <li className={`act qa qa-${role.kind}`} id={`comment-${comment.id}`} tabIndex={-1}>
       {role.kind === "reason" ? <span aria-hidden="true" /> : <Avatar name={displayName(comment)} kind={avatarKind(comment)} />}
       <div className="act-main">
         <QaPairHead comment={comment} role={role} />
