@@ -1,6 +1,6 @@
 //! What a pull request, its review and its diff look like to the app.
 
-use crate::hub::ConflictCheck;
+use crate::hub::{ConflictCheck, HubCi, MergeHow};
 use async_graphql::{ComplexObject, Context, Enum, SimpleObject, ID};
 use chrono::{DateTime, Utc};
 use uuid::Uuid;
@@ -131,6 +131,17 @@ impl CiState {
     }
 }
 
+impl From<HubCi> for CiState {
+    fn from(state: HubCi) -> Self {
+        match state {
+            HubCi::None => Self::None,
+            HubCi::Failing => Self::Failing,
+            HubCi::Running => Self::Running,
+            HubCi::Passing => Self::Passing,
+        }
+    }
+}
+
 impl MergeableState {
     /// The hub's conflict answer; `None` when the answer did not carry one,
     /// as in a listing, so the cached state stays.
@@ -177,6 +188,26 @@ impl MergeMethod {
             "squash" => Some(Self::Squash),
             "rebase" => Some(Self::Rebase),
             _ => None,
+        }
+    }
+}
+
+impl From<MergeHow> for MergeMethod {
+    fn from(how: MergeHow) -> Self {
+        match how {
+            MergeHow::Merge => Self::Merge,
+            MergeHow::Squash => Self::Squash,
+            MergeHow::Rebase => Self::Rebase,
+        }
+    }
+}
+
+impl From<MergeMethod> for MergeHow {
+    fn from(method: MergeMethod) -> Self {
+        match method {
+            MergeMethod::Merge => Self::Merge,
+            MergeMethod::Squash => Self::Squash,
+            MergeMethod::Rebase => Self::Rebase,
         }
     }
 }

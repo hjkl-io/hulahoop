@@ -1,6 +1,6 @@
-//! The shapes a hub's pull requests and reviews are read into. Structure is
-//! typed; the words the app already receives (states, timestamps) stay the
-//! hub's own text.
+//! The shapes a hub's pull requests, reviews, checks, files, comments,
+//! repositories and accounts are read into. Structure is typed; the words the
+//! app already receives (states, timestamps) stay the hub's own text.
 
 /// A person or bot account on the hub.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -103,4 +103,116 @@ pub struct MergeState {
     pub merged_at: Option<String>,
     /// `open`, `closed`, or `unknown` when the hub gave none.
     pub state: String,
+}
+
+/// What every check on a commit adds up to.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum HubCi {
+    /// Nothing reported on the commit.
+    None,
+    /// At least one check failed.
+    Failing,
+    /// Nothing failed and something is still going.
+    Running,
+    /// Everything finished and nothing failed.
+    Passing,
+}
+
+/// The checks reported on one commit.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct HubChecks {
+    /// What they add up to.
+    pub state: HubCi,
+    /// Each check, in the order the app shows them.
+    pub checks: Vec<HubCheck>,
+}
+
+/// One check on a commit.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct HubCheck {
+    /// What its notes are asked for by, when it can have any.
+    pub id: Option<i64>,
+    /// The check's name, empty when the hub gave none.
+    pub name: String,
+    /// `queued`, `in_progress` or `completed`, empty when the hub gave none.
+    pub status: String,
+    /// How it finished, such as `success` or `failure`.
+    pub conclusion: Option<String>,
+    /// Where a person opens the check.
+    pub url: Option<String>,
+    /// The headline of its report.
+    pub title: Option<String>,
+    /// The text of its report.
+    pub summary: Option<String>,
+    /// How many line notes it left.
+    pub notes: i64,
+}
+
+/// A file a pull request changes.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct HubFile {
+    /// Where the file is now.
+    pub path: String,
+    /// Where it was, when it was renamed.
+    pub previous_path: Option<String>,
+    /// `added`, `removed`, `modified` or `renamed`.
+    pub status: String,
+    /// Lines added.
+    pub additions: i64,
+    /// Lines removed.
+    pub deletions: i64,
+    /// Unified hunks, when the hub sent any.
+    pub patch: Option<String>,
+}
+
+/// A comment on a line of a pull request's diff.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct HubLineComment {
+    /// The comment's id, prefixed with the hub's name.
+    pub id: String,
+    /// The file it is on.
+    pub path: String,
+    /// The line it is on; `None` once that line left the current diff.
+    pub line: Option<i64>,
+    /// `LEFT` or `RIGHT`, the side of the diff the line is on.
+    pub side: String,
+    /// What the author wrote.
+    pub body: String,
+    /// The author's login, empty when the hub gave none.
+    pub author: String,
+    /// When it was written, in the hub's own text.
+    pub created_at: Option<String>,
+}
+
+/// A way to merge a pull request.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MergeHow {
+    /// A merge commit.
+    Merge,
+    /// One commit holding every change.
+    Squash,
+    /// The commits replayed onto the base.
+    Rebase,
+}
+
+/// What a repository says about itself to the token that asked.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct HubRepoInfo {
+    /// The description, as the hub holds it.
+    pub description: Option<String>,
+    /// Whether the token may push; `None` when the hub did not say.
+    pub can_push: Option<bool>,
+    /// The ways to merge the repository accepts.
+    pub merge_methods: Vec<MergeHow>,
+}
+
+/// The account a token belongs to.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct HubAccount {
+    /// The account's handle, empty when the hub gave none.
+    pub login: String,
+    /// The person's name, when it holds any text.
+    pub name: Option<String>,
+    /// The picture's address, when the hub gave a non-empty one.
+    pub avatar_url: Option<String>,
 }

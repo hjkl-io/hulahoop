@@ -1,9 +1,9 @@
-//! What [`Github`] asks about a pull request: its files, reviews, checks,
-//! merge and branch.
+//! What [`Github`] asks about a pull request: its files, reviews, merge
+//! and branch.
 
 use super::client::{Github, MAX_PAGES, PAGE_SIZE};
-use super::read::{has_number, pull_of, review_of};
-use crate::hub::{HubError, HubPull, HubReview};
+use super::read::{file_of, has_number, pull_of, review_of};
+use crate::hub::{HubError, HubFile, HubPull, HubReview, MergeHow};
 use anyhow::{bail, Result};
 use serde_json::Value;
 
@@ -85,19 +85,16 @@ impl Github {
 
     /// The changed files with their unified hunks. GitHub leaves `patch` out for
     /// binary files and very large ones.
-    pub async fn pull_files(
-        &self,
-        owner: &str,
-        repo: &str,
-        number: i64,
-    ) -> Result<Vec<serde_json::Value>> {
-        self.list(
-            &format!("/repos/{owner}/{repo}/pulls/{number}/files"),
-            &[],
-            None,
-            MAX_PAGES,
-        )
-        .await
+    pub async fn pull_files(&self, owner: &str, repo: &str, number: i64) -> Result<Vec<HubFile>> {
+        let files = self
+            .list(
+                &format!("/repos/{owner}/{repo}/pulls/{number}/files"),
+                &[],
+                None,
+                MAX_PAGES,
+            )
+            .await?;
+        Ok(files.iter().map(file_of).collect())
     }
 
     /// Submitted reviews, oldest first.
@@ -111,22 +108,6 @@ impl Github {
             )
             .await?;
         Ok(reviews.iter().map(review_of).collect())
-    }
-
-    /// Line comments on the diff, oldest first.
-    pub async fn review_comments(
-        &self,
-        owner: &str,
-        repo: &str,
-        number: i64,
-    ) -> Result<Vec<serde_json::Value>> {
-        self.list(
-            &format!("/repos/{owner}/{repo}/pulls/{number}/comments"),
-            &[],
-            None,
-            10,
-        )
-        .await
     }
 
     /// The people still asked to review: `{ users: [...], teams: [...] }`.
@@ -161,92 +142,6 @@ impl Github {
         Ok(())
     }
 
-    /// The check runs reported against a commit.
-    pub async fn check_runs(
-        &self,
-        owner: &str,
-        repo: &str,
-        sha: &str,
-    ) -> Result<Vec<serde_json::Value>> {
-        self.list(
-            &format!("/repos/{owner}/{repo}/commits/{sha}/check-runs"),
-            &[],
-            Some("check_runs"),
-            5,
-        )
-        .await
-    }
-
-    /// What a check run reported line by line, such as a code scanning rule and
-    /// its message.
-    pub async fn check_run_annotations(
-        &self,
-        owner: &str,
-        repo: &str,
-        check_run_id: i64,
-    ) -> Result<Vec<serde_json::Value>> {
-        self.list(
-            &format!("/repos/{owner}/{repo}/check-runs/{check_run_id}/annotations"),
-            &[],
-            None,
-            2,
-        )
-        .await
-    }
-
-    /// The pull request's review threads with their comments, resolved or not.
-    /// REST has no resolved flag, so this goes through GraphQL.
-    pub async fn review_threads(
-        &self,
-        owner: &str,
-        repo: &str,
-        number: i64,
-    ) -> Result<Vec<serde_json::Value>> {
-        const QUERY: &str = "query($owner: String!, $name: String!, $number: Int!) { \
-            repository(owner: $owner, name: $name) { pullRequest(number: $number) { \
-            reviewThreads(first: 100) { nodes { isResolved isOutdated comments(first: 20) { \
-            nodes { author { login } body path line originalLine url } } } } } } }";
-        let body = serde_json::json!({
-            "query": QUERY,
-            "variables": { "owner": owner, "name": repo, "number": number },
-        });
-        let answer = self
-            .send(
-                reqwest::Method::POST,
-                &graphql_url(&self.base),
-                &[],
-                Some(&body),
-            )
-            .await?;
-        if let Some(errors) = answer["errors"].as_array().filter(|e| !e.is_empty()) {
-            bail!(
-                "GitHub GraphQL refused the review threads: {}",
-                errors[0]["message"]
-            );
-        }
-        Ok(
-            answer["data"]["repository"]["pullRequest"]["reviewThreads"]["nodes"]
-                .as_array()
-                .cloned()
-                .unwrap_or_default(),
-        )
-    }
-
-    /// The older commit-status API, folded into one state by GitHub. A commit
-    /// nobody reported on answers `pending` with no statuses at all.
-    pub async fn combined_status(
-        &self,
-        owner: &str,
-        repo: &str,
-        sha: &str,
-    ) -> Result<serde_json::Value> {
-        self.get(
-            &format!("/repos/{owner}/{repo}/commits/{sha}/status"),
-            &[("per_page", PAGE_SIZE.to_string())],
-        )
-        .await
-    }
-
     /// Submits a review with its line comments in one call, so GitHub shows
     /// them together and nothing is half-sent.
     pub async fn create_review(
@@ -273,15 +168,14 @@ impl Github {
         Ok(review_of(&review))
     }
 
-    /// Merges on GitHub. `method` is `merge`, `squash` or `rebase`. `sha` pins
-    /// the merge to the head the person reviewed: GitHub answers 409 instead of
-    /// merging commits pushed after they looked.
+    /// Merges on GitHub. `sha` pins the merge to the head the person reviewed:
+    /// GitHub answers 409 instead of merging commits pushed after they looked.
     pub async fn merge(
         &self,
         owner: &str,
         repo: &str,
         number: i64,
-        method: &str,
+        method: MergeHow,
         sha: &str,
     ) -> Result<Option<String>> {
         let answer = self
@@ -289,7 +183,7 @@ impl Github {
                 reqwest::Method::PUT,
                 &format!("/repos/{owner}/{repo}/pulls/{number}/merge"),
                 &[],
-                Some(&serde_json::json!({ "merge_method": method, "sha": sha })),
+                Some(&serde_json::json!({ "merge_method": merge_word(method), "sha": sha })),
             )
             .await?;
         Ok(answer["sha"].as_str().map(str::to_string))
@@ -326,6 +220,15 @@ impl Github {
             Err(error) if !branch_already_gone(&error) => Err(error),
             _ => Ok(()),
         }
+    }
+}
+
+/// The word GitHub's merge endpoint takes.
+fn merge_word(method: MergeHow) -> &'static str {
+    match method {
+        MergeHow::Merge => "merge",
+        MergeHow::Squash => "squash",
+        MergeHow::Rebase => "rebase",
     }
 }
 

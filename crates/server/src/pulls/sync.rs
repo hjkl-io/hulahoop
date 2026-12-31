@@ -13,7 +13,7 @@ use super::cache::rate_limit_reason;
 use super::reading::{parse_time, timestamp};
 use super::upkeep::AskedNow;
 use super::{
-    ci_state, review, review_state, CiState, LinkedRepo, MergeableState, Review, ReviewState,
+    review, review_state, CiState, LinkedRepo, MergeableState, Review, ReviewState,
     CI_RECHECK_MINUTES, KEEP_CLOSED_DAYS, SYNCED_AT_KEY, SYNC_INTERVAL,
 };
 use crate::db;
@@ -288,12 +288,9 @@ impl Engine {
             });
         let ci = if open && ci_due && !head.is_empty() {
             let wait = self.rerun_wait(github, repo, number, head).await?;
-            let runs = github.check_runs(&repo.owner, &repo.name, head).await?;
-            let combined = github
-                .combined_status(&repo.owner, &repo.name, head)
-                .await?;
+            let checks = github.checks(&repo.owner, &repo.name, head).await?;
             Some(
-                self.settle_rerun_wait(wait, ci_state(&runs, &combined))
+                self.settle_rerun_wait(wait, CiState::from(checks.state))
                     .await?,
             )
         } else {

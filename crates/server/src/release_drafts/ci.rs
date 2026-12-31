@@ -3,8 +3,9 @@
 
 use super::ReleaseRead;
 use crate::engine::Engine;
+use crate::github::read::ci_state;
 use crate::hub::HubError;
-use crate::pulls::{ci_state, CiState};
+use crate::pulls::CiState;
 use hulahoop_core::checks::is_failing_conclusion;
 use serde_json::Value;
 
@@ -48,7 +49,7 @@ impl Engine {
             .await;
         match checks {
             Ok((runs, combined)) => {
-                let state = ci_state(&runs, &combined);
+                let state = CiState::from(ci_state(&runs, &combined));
                 ReleaseCi {
                     state,
                     failed_check: (state == CiState::Failing)

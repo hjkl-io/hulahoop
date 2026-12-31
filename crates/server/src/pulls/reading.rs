@@ -1,10 +1,8 @@
-//! What GitHub's JSON means: the review state, who to ask again, the CI state, and the time and text helpers.
+//! What a pull request's reviews mean: the review state and who to ask again; and the time and token helpers.
 
-use super::{CiState, ReviewState};
+use super::ReviewState;
 use crate::hub::{HubPull, HubReview};
 use chrono::{DateTime, Utc};
-use hulahoop_core::checks::is_failing_conclusion;
-use serde_json::Value;
 use std::collections::HashMap;
 
 /// The review state GitHub shows: each reviewer counts with their latest
@@ -113,36 +111,6 @@ fn latest_reviews(reviews: &[HubReview]) -> HashMap<String, &HubReview> {
     latest
 }
 
-/// One CI state out of check runs and the older commit statuses. A commit
-/// nothing reported on is `NONE`, which the merge gate lets through.
-pub fn ci_state(check_runs: &[Value], combined: &Value) -> CiState {
-    let statuses = combined["statuses"]
-        .as_array()
-        .map(Vec::len)
-        .unwrap_or_default();
-    let combined_state = combined["state"].as_str().unwrap_or_default();
-    if check_runs.is_empty() && statuses == 0 {
-        return CiState::None;
-    }
-    let failed = check_runs.iter().any(|run| {
-        run["conclusion"]
-            .as_str()
-            .is_some_and(is_failing_conclusion)
-    }) || (statuses > 0 && matches!(combined_state, "failure" | "error"));
-    if failed {
-        return CiState::Failing;
-    }
-    let running = check_runs
-        .iter()
-        .any(|run| run["status"].as_str() != Some("completed"))
-        || (statuses > 0 && combined_state == "pending");
-    if running {
-        CiState::Running
-    } else {
-        CiState::Passing
-    }
-}
-
 /// Enough of a token to recognise it: its kind prefix and its last four.
 pub fn token_hint(token: &str) -> String {
     const PREFIXES: &[&str] = &["github_pat_", "ghp_", "gho_", "ghu_", "ghs_", "ghr_"];
@@ -169,11 +137,4 @@ pub(super) fn timestamp(text: Option<&str>) -> Option<String> {
 pub(super) fn parse_time(text: Option<&str>) -> Option<DateTime<Utc>> {
     text.and_then(|text| DateTime::parse_from_rfc3339(text).ok())
         .map(|at| at.with_timezone(&Utc))
-}
-
-pub(super) fn non_empty(value: &Value) -> Option<String> {
-    value
-        .as_str()
-        .filter(|text| !text.trim().is_empty())
-        .map(str::to_string)
 }

@@ -12,6 +12,8 @@ use std::time::Duration;
 
 mod app_token;
 mod client;
+mod client_checks;
+mod client_comments;
 mod client_pulls;
 mod commits;
 mod installations;

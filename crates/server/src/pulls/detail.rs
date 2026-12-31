@@ -2,17 +2,16 @@
 
 use anyhow::{anyhow, Result};
 use hulahoop_core::IssueStatus;
-use serde_json::Value;
 use uuid::Uuid;
 
 use super::upkeep::AskedNow;
 use super::{
-    ci_state, gate, review, Gate, LinkedRepo, MergeMethod, MergeableState, PullRequest,
+    gate, review, CiState, Gate, LinkedRepo, MergeMethod, MergeableState, PullRequest,
     PullRequestDetail,
 };
 use crate::engine::Engine;
 use crate::github::Github;
-use crate::hub::{HubPull, HubReview};
+use crate::hub::{HubChecks, HubFile, HubLineComment, HubPull, HubReview};
 use crate::services::{IssueService, PullRequestService, RunService};
 
 impl Engine {
@@ -93,19 +92,16 @@ impl Engine {
                 Ok(None)
             }
         };
-        let (reviews, runs, combined, settings, behind_by) = futures::try_join!(
+        let (reviews, checks, settings, behind_by) = futures::try_join!(
             github.reviews(o, r, number),
-            github.check_runs(o, r, &head),
-            github.combined_status(o, r, &head),
+            github.checks(o, r, &head),
             github.repo(o, r),
             behind,
         )?;
+        let reading = CiState::from(checks.state);
         let ci = match wait {
-            Some(wait) => {
-                self.settle_rerun_wait(wait, ci_state(&runs, &combined))
-                    .await?
-            }
-            None => ci_state(&runs, &combined),
+            Some(wait) => self.settle_rerun_wait(wait, reading).await?,
+            None => reading,
         };
         // The conflict check is stored too, so the list shows what the person
         // just saw; the gate reads it back from the row.
@@ -116,15 +112,19 @@ impl Engine {
             ),
             behind_by,
         };
-        let merge_methods = merge_methods(&settings);
+        let merge_methods: Vec<MergeMethod> = settings
+            .merge_methods
+            .iter()
+            .copied()
+            .map(MergeMethod::from)
+            .collect();
         let (pull_request, gate) = self
             .store_and_gate(repo, &pull, &reviews, &merge_methods, asked, login)
             .await?;
         Ok(Fresh {
             pull,
             reviews,
-            runs,
-            combined,
+            checks,
             merge_methods,
             pull_request,
             gate,
@@ -212,8 +212,7 @@ impl Engine {
 pub(super) struct Fresh {
     pub(super) pull: HubPull,
     pub(super) reviews: Vec<HubReview>,
-    pub(super) runs: Vec<Value>,
-    pub(super) combined: Value,
+    pub(super) checks: HubChecks,
     pub(super) merge_methods: Vec<MergeMethod>,
     pub(super) pull_request: PullRequest,
     pub(super) gate: Gate,
@@ -223,21 +222,6 @@ pub(super) struct Fresh {
 /// [`Engine::read_detail`].
 pub(super) struct DetailRead {
     pub(super) fresh: Fresh,
-    pub(super) files: Vec<Value>,
-    pub(super) comments: Vec<Value>,
-}
-
-/// The merge methods the repository accepts, from its settings.
-fn merge_methods(settings: &Value) -> Vec<MergeMethod> {
-    [
-        ("allow_merge_commit", MergeMethod::Merge),
-        ("allow_squash_merge", MergeMethod::Squash),
-        ("allow_rebase_merge", MergeMethod::Rebase),
-    ]
-    .into_iter()
-    // A token that cannot administer the repository may not be told; GitHub's
-    // default then is that every method is allowed.
-    .filter(|(key, _)| settings[key].as_bool().unwrap_or(true))
-    .map(|(_, method)| method)
-    .collect()
+    pub(super) files: Vec<HubFile>,
+    pub(super) comments: Vec<HubLineComment>,
 }

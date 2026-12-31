@@ -3,17 +3,16 @@
 use anyhow::Result;
 use async_graphql::ID;
 use chrono::Utc;
-use serde_json::Value;
 use uuid::Uuid;
 
 use super::detail::{DetailRead, Fresh};
-use super::reading::{non_empty, parse_time};
+use super::reading::parse_time;
 use super::{
     CheckRun, DiffSide, MergeMethod, PullRequestComment, PullRequestDetail, PullRequestFile,
     PullRequestReview,
 };
 use crate::engine::Engine;
-use crate::hub::HubReview;
+use crate::hub::{HubCheck, HubFile, HubLineComment, HubReview};
 use crate::services::PullRequestService;
 
 impl Engine {
@@ -56,32 +55,31 @@ pub(super) fn detail_of(
     let Fresh {
         pull,
         reviews,
-        runs,
-        combined,
+        checks,
         merge_methods,
         pull_request,
         gate,
     } = fresh;
     let mut all_comments: Vec<PullRequestComment> = comments
-        .iter()
+        .into_iter()
         // A comment whose line is gone from the current diff (`line` is null:
         // it is outdated) would land on whatever line now carries its old
         // number, so it is left to GitHub's own conversation view.
-        .filter(|comment| comment["line"].as_i64().is_some())
+        .filter(|comment| comment.line.is_some())
         .map(comment_out)
         .collect();
     all_comments.extend(pending);
     PullRequestDetail {
         pull_request,
         body: pull.body,
-        files: files.iter().map(file_out).collect(),
+        files: files.into_iter().map(file_out).collect(),
         comments: all_comments,
         reviews: reviews
             .iter()
             .filter(|review| review.state != "PENDING")
             .map(review_out)
             .collect(),
-        checks: checks_out(&runs, &combined),
+        checks: checks.checks.into_iter().map(check_out).collect(),
         merge_methods,
         last_merge_method: last_merge_method.as_deref().and_then(MergeMethod::parse),
         can_review: gate.can_review,
@@ -94,62 +92,37 @@ pub(super) fn detail_of(
     }
 }
 
-fn comment_out(comment: &Value) -> PullRequestComment {
+fn comment_out(comment: HubLineComment) -> PullRequestComment {
     PullRequestComment {
-        id: ID(format!(
-            "github-{}",
-            comment["id"].as_i64().unwrap_or_default()
-        )),
-        path: comment["path"].as_str().unwrap_or_default().to_string(),
-        line: comment["line"].as_i64().unwrap_or(0),
-        side: DiffSide::parse(comment["side"].as_str().unwrap_or("RIGHT")),
-        body: comment["body"].as_str().unwrap_or_default().to_string(),
-        author_login: comment["user"]["login"]
-            .as_str()
-            .unwrap_or_default()
-            .to_string(),
-        created_at: parse_time(comment["created_at"].as_str()).unwrap_or_else(Utc::now),
+        id: ID(comment.id),
+        path: comment.path,
+        line: comment.line.unwrap_or(0),
+        side: DiffSide::parse(&comment.side),
+        body: comment.body,
+        author_login: comment.author,
+        created_at: parse_time(comment.created_at.as_deref()).unwrap_or_else(Utc::now),
         pending: false,
         only_in_hulahoop: false,
     }
 }
 
-/// Check runs, then commit statuses read as checks too: one that is pending is
-/// still running, any other has settled with its state as the conclusion.
-fn checks_out(runs: &[Value], combined: &Value) -> Vec<CheckRun> {
-    let mut checks: Vec<CheckRun> = runs
-        .iter()
-        .map(|run| CheckRun {
-            name: run["name"].as_str().unwrap_or_default().to_string(),
-            status: run["status"].as_str().unwrap_or_default().to_string(),
-            conclusion: non_empty(&run["conclusion"]),
-            url: non_empty(&run["html_url"]),
-        })
-        .collect();
-    for status in combined["statuses"].as_array().into_iter().flatten() {
-        let state = status["state"].as_str().unwrap_or_default();
-        checks.push(CheckRun {
-            name: status["context"].as_str().unwrap_or_default().to_string(),
-            status: if state == "pending" {
-                "in_progress".to_string()
-            } else {
-                "completed".to_string()
-            },
-            conclusion: (state != "pending").then(|| state.to_string()),
-            url: non_empty(&status["target_url"]),
-        });
+fn check_out(check: HubCheck) -> CheckRun {
+    CheckRun {
+        name: check.name,
+        status: check.status,
+        conclusion: check.conclusion,
+        url: check.url,
     }
-    checks
 }
 
-fn file_out(file: &Value) -> PullRequestFile {
+fn file_out(file: HubFile) -> PullRequestFile {
     PullRequestFile {
-        path: file["filename"].as_str().unwrap_or_default().to_string(),
-        previous_path: non_empty(&file["previous_filename"]),
-        status: file["status"].as_str().unwrap_or_default().to_string(),
-        additions: file["additions"].as_i64().unwrap_or_default(),
-        deletions: file["deletions"].as_i64().unwrap_or_default(),
-        patch: file["patch"].as_str().map(str::to_string),
+        path: file.path,
+        previous_path: file.previous_path,
+        status: file.status,
+        additions: file.additions,
+        deletions: file.deletions,
+        patch: file.patch,
     }
 }
 
