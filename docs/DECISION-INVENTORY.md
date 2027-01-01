@@ -9,8 +9,10 @@ decision as possible" (HUL-177).
 
 It was written against `main` at `c7c953a` (2026-12-09) and is corrected when
 the code it names moves. Section A's failure entries (A1 to A3) were checked
-again on 2026-12-16, after HUL-177 sub-task 1. Places are named by file and
-function, not by line, so they can be found after the code moves.
+again on 2026-12-16, after HUL-177 sub-task 1. Every place was checked against
+`main` at `5a5511d` on 2027-01-01, after HUL-169 split the files by subject.
+Places are named by file and function, not by line, so they can be found after
+the code moves.
 
 ## The rules every ruling follows
 
@@ -62,9 +64,10 @@ and `needs_person` are recorded since every succeeded turn is read
 
 ### A1. The keyword category of a failure
 
-- **Place:** `crates/server/src/engine.rs`, `persist_run_metrics`; called from
-  `complete_run` (`engine/runner_api.rs`), the reaper (`engine/housekeeping.rs`),
-  `finish_server_error` (`engine/issues.rs`) and a cancel (`engine/runs.rs`).
+- **Place:** `crates/server/src/engine/run_metrics.rs`, `persist_run_metrics`;
+  called from `complete_run` (`engine/runner_api/completion.rs`), the reaper
+  (`engine/housekeeping.rs`), `finish_server_error`
+  (`engine/issues/owed_turns.rs`) and a cancel (`engine/runs.rs`).
 - **Today:** the run's stop kind, through `failures/kind.rs` `category`:
   `host_lost`, `tools_unreachable`, `memory_queued`, `report_refused` and
   `server_error` → `runner`; `memory_lone` → `out_of_memory`; `setup` →
@@ -89,8 +92,9 @@ and `needs_person` are recorded since every succeeded turn is read
 - **Place:** `crates/server/src/failures/read.rs`, `read_failed_run`;
   `own_reading`, `remedy_for` and `bound` in `failures.rs`; `settle_failure`
   and `act_on_failure` in `failures/act.rs`. Called from `complete_run`
-  (`engine/runner_api.rs`), `reap_dead_runs` (`engine/housekeeping.rs`) and
-  `finish_server_error` (`engine/issues.rs`, read and stored only).
+  (`engine/runner_api/completion.rs`), `reap_dead_runs`
+  (`engine/housekeeping.rs`) and `finish_server_error`
+  (`engine/issues/owed_turns.rs`, read and stored only).
 - **Today:** the model picks one of the 13 `FAILURES` (`decision.rs`).
   Hulahoop's own certain reading (`own_reading`: `timeout`, `auth`,
   `out_of_memory`, `setup`) comes first and wins. The model is asked about
@@ -134,7 +138,7 @@ and `needs_person` are recorded since every succeeded turn is read
 ### A4. An expired sign-in
 
 - **Place:** `crates/core/src/credential.rs`, `session_expired`; used by
-  `spawn_and_stream` in `crates/runner/src/exec/turn.rs`.
+  `spawn_and_stream` in `crates/runner/src/exec/turn/stream.rs`.
 - **Today:** one of the last 15 output lines contains `OAuth session expired
   and could not be refreshed`, or both `Authentication failed for "` and
   `Credentials may have expired`. It forces the category `auth` and gives the
@@ -171,8 +175,8 @@ and `needs_person` are recorded since every succeeded turn is read
 
 ### A7. A provider refusal the harness recorded
 
-- **Place:** `crates/server/src/engine.rs`, `adapter_failure`; used in
-  `complete_run`.
+- **Place:** `crates/server/src/engine/completion.rs`, `adapter_failure`; used
+  in `complete_run`.
 - **Today:** the last `"finalError":"…"` in the transcript. A turn that
   recorded no result and carries such an error is failed, not parked for a
   person.
@@ -196,7 +200,7 @@ and `needs_person` are recorded since every succeeded turn is read
 
 ### A9. One more try when the harness quits
 
-- **Place:** `crates/runner/src/exec/turn.rs`, `spawn_and_stream`;
+- **Place:** `crates/runner/src/exec/turn/stream.rs`, `spawn_and_stream`;
   `crates/runner/src/exec/turn/again.rs`, `try_again_if_cut_off`.
 - **Today:** a non-zero exit, or an end by a signal, with no error the runner
   set is `quit` (reported as kind `quit` or `signal`, with "the agent exited
@@ -240,9 +244,9 @@ and `needs_person` are recorded since every succeeded turn is read
 
 ### A12. Which GitHub permission is missing
 
-- **Place:** `crates/server/src/github.rs`, `missing_permission`; used through
-  `missing_permission_note` (`engine.rs`) by `failed_github_job_comment` and
-  `landed` (`engine/runner_api.rs`).
+- **Place:** `crates/server/src/github/permissions.rs`, `missing_permission`;
+  used through `missing_permission_note` (`engine/notes.rs`) by
+  `failed_github_job_comment` and `landed` (`engine/runner_api/jobs.rs`).
 - **Today:** a backticked permission name; or GitHub's `Resource not
   accessible by integration` with the runner's own `github refused the pull
   request`, `… the review`, `… the verdict comment` or `… the check runs`
@@ -253,7 +257,7 @@ and `needs_person` are recorded since every succeeded turn is read
 
 ### A13. A review on Hulahoop's own pull request
 
-- **Place:** `crates/runner/src/exec/github.rs`, `job_review_pr`.
+- **Place:** `crates/runner/src/exec/pull_jobs.rs`, `job_review_pr`.
 - **Today:** GitHub's refusal contains `your own pull request` → the verdict
   is posted as a comment instead of a review.
 - **Wrong how often:** not recorded: nothing stores this reading.
@@ -264,8 +268,8 @@ and `needs_person` are recorded since every succeeded turn is read
 
 ### B1. Verdict and question come from tool calls
 
-- **Place:** `crates/server/src/engine/runner_api.rs`, `complete_run`;
-  `crates/server/src/services/runs/turn.rs`, `turn_result`.
+- **Place:** `crates/server/src/engine/runner_api/completion.rs`,
+  `complete_run`; `crates/server/src/services/runs/turn.rs`, `turn_result`.
 - **Today:** only the `record_verdict` and `ask_question` tool calls count; a
   question beats a verdict. The server reads nothing out of the closing
   message.
@@ -286,8 +290,8 @@ and `needs_person` are recorded since every succeeded turn is read
 
 ### B3. A turn that recorded nothing
 
-- **Place:** `crates/server/src/engine/runner_api.rs`, `complete_run` (`owed`,
-  `silent`, `parked`).
+- **Place:** `crates/server/src/engine/runner_api/completion.rs`,
+  `complete_run` (`owed`, `silent`, `parked`).
 - **Today:** a succeeded turn with no verdict and no question: if it changed
   nothing, said nothing and left no plan, it failed; otherwise it is parked
   with a pinned `waiting_note` and the task goes Blocked.
@@ -300,7 +304,7 @@ and `needs_person` are recorded since every succeeded turn is read
 
 - **Place:** `crates/server/src/decisions.rs`, `read_turn`,
   `TurnReading::asks` and `TurnReading::finished`;
-  `crates/server/src/engine.rs`, `waiting_note`.
+  `crates/server/src/engine/notes.rs`, `waiting_note`.
 - **Today:** every succeeded turn with a closing message is read for `ending`
   (6 options) and `needs_person` (8 options: `nothing`, `a_warning`,
   `unverified`, `for_later` go on; `an_answer`, `an_overrule`, `a_secret`,
@@ -328,7 +332,7 @@ and `needs_person` are recorded since every succeeded turn is read
 
 ### B5. The reminder for an owed result
 
-- **Place:** `crates/runner/src/exec/turn.rs`, `may_remind` and
+- **Place:** `crates/runner/src/exec/turn/reminder.rs`, `may_remind` and
   `remind_if_owed`.
 - **Today:** exit 0, no error, and the server's turn result lacks a verdict or
   question, or a commit title for a turn that changed files → one reminder
@@ -339,8 +343,8 @@ and `needs_person` are recorded since every succeeded turn is read
 
 ### B6. Whether a verdict is a review
 
-- **Place:** `crates/server/src/engine/runner_api.rs`, `complete_run`
-  (`judged`).
+- **Place:** `crates/server/src/engine/runner_api/completion.rs`,
+  `complete_run` (`judged`).
 - **Today:** `approved` or `changes_requested` count as a judgement only when
   there is earlier work under review (`run_under_review`) and the task is not
   onboarding a repository; otherwise the verdict is treated as work and the
@@ -352,8 +356,8 @@ and `needs_person` are recorded since every succeeded turn is read
 
 ### B7. What a reviewer's verdict does
 
-- **Place:** `crates/server/src/engine/runner_api.rs`, `record_review`, then
-  `complete_run`.
+- **Place:** `crates/server/src/engine/runner_api/pull_request.rs`,
+  `record_review`, then `complete_run` (`engine/runner_api/completion.rs`).
 - **Today:** the verdict is the tool call only (a missing one counts as
   `changes_requested`). It is posted to the pull request as a `review_pr` job.
   `approved` → the pull request is ensured, the split and repository choice
@@ -439,7 +443,7 @@ and `needs_person` are recorded since every succeeded turn is read
 ### C4. A comment on a Blocked task
 
 - **Place:** `crates/server/src/mentions.rs`, `human_comment`;
-  `crates/server/src/api.rs`, `run_comments`.
+  `crates/server/src/api/spec_parts.rs`, `run_comments`.
 - **Today:** a person's ordinary comment is never read. It is passed to the
   next run; on a Blocked task it is not an answer, and the task stays Blocked
   until someone uses Answer.
@@ -451,7 +455,7 @@ and `needs_person` are recorded since every succeeded turn is read
 ### C5. Mentions
 
 - **Place:** `crates/server/src/mentions.rs`, `mention_candidates`,
-  `normalize` and `mention_agent`; `crates/server/src/engine/issues.rs`,
+  `normalize` and `mention_agent`; `crates/server/src/engine/issues/moves.rs`,
   `agent_for_name`; `crates/server/src/services/agents.rs`, `find_by_name`.
 - **Today:** `@` and up to 3 words, longest first, compared lowercased without
   spaces; `lumi` is Lumi. A mention never unblocks a task, and starts an agent
@@ -462,7 +466,7 @@ and `needs_person` are recorded since every succeeded turn is read
 
 ### C6. A change request in the app
 
-- **Place:** `crates/server/src/pulls.rs`, `review_pull_request`.
+- **Place:** `crates/server/src/pulls/review.rs`, `review_pull_request`.
 - **Today:** a person's "Request changes" on Hulahoop's own screen moves a
   task in In review back to In progress with the note and line comments.
 - **Wrong how often:** not recorded: nothing stores this reading.
@@ -489,8 +493,9 @@ and `needs_person` are recorded since every succeeded turn is read
 
 ### D1. Who reworks after a change request
 
-- **Place:** `crates/server/src/engine/runner_api.rs`, `hand_back_for_rework`;
-  `crates/server/src/services/issues/workflow.rs`, `clear_turn_served`.
+- **Place:** `crates/server/src/engine/runner_api/after_turn.rs`,
+  `hand_back_for_rework`; `crates/server/src/services/issues/workflow.rs`,
+  `clear_turn_served`.
 - **Today:** everyone in the status is owed a turn again, in the document's
   order; the first in the queue reworks, whatever the review said.
 - **Wrong how often:** not recorded: nothing stores this reading.
@@ -500,7 +505,7 @@ and `needs_person` are recorded since every succeeded turn is read
 
 ### D2. The next agent in the queue
 
-- **Place:** `crates/server/src/engine/issues.rs`, `next_turn_agent`;
+- **Place:** `crates/server/src/engine/issues/moves.rs`, `next_turn_agent`;
   `crates/server/src/engine/next_agent.rs`, `turn_agent_id`.
 - **Today:** the first name in `turn_queue` not yet served; `any` → the agent
   that has waited longest.
@@ -510,8 +515,8 @@ and `needs_person` are recorded since every succeeded turn is read
 
 ### D3. Where a status hands over
 
-- **Place:** `crates/server/src/engine/runner_api.rs`, `advance_after_turn`;
-  `crates/server/src/workflows.rs`, `workflow_handoff`.
+- **Place:** `crates/server/src/engine/runner_api/after_turn.rs`,
+  `advance_after_turn`; `crates/server/src/workflows.rs`, `workflow_handoff`.
 - **Today:** someone still owed a turn → dispatch; otherwise the first `Next:`
   that leaves the status, else In review.
 - **Wrong how often:** not recorded: nothing stores this reading.
@@ -522,8 +527,9 @@ and `needs_person` are recorded since every succeeded turn is read
 
 ### D4. Caps, rounds and stalls
 
-- **Place:** `crates/server/src/engine/issues.rs`, `dispatch_if_agent_owns`
-  and `notice_rounds`; `crates/server/src/engine/runner_api.rs`,
+- **Place:** `crates/server/src/engine/issues/moves.rs`,
+  `dispatch_if_agent_owns`; `crates/server/src/engine/issues/owed_turns.rs`,
+  `notice_rounds`; `crates/server/src/engine/runner_api/after_turn.rs`,
   `block_if_stalled`.
 - **Today:** a head already judged is not judged again by the same agent;
   `turns_used >= Turns:` → Blocked; a rounds notice when `turns_used` is
@@ -563,8 +569,10 @@ and `needs_person` are recorded since every succeeded turn is read
 
 ### E1. The merge gate
 
-- **Place:** `crates/server/src/pulls.rs`, `review`, `latest_reviews`, `gate`,
-  `ci_state` and `task_merge_block`.
+- **Place:** `crates/server/src/pulls/reading.rs`, `review` and
+  `latest_reviews`; `crates/server/src/pulls/gate.rs`, `gate`;
+  `crates/server/src/github/read/checks.rs`, `ci_state`;
+  `crates/server/src/pulls/detail.rs`, `task_merge_block`.
 - **Today:** GitHub's review `state` and check `conclusion` fields; a merge is
   refused on a draft, a conflict, changes requested, no approval (except on
   one's own pull request), failing or running checks. After a merge moves a
@@ -580,8 +588,9 @@ and `needs_person` are recorded since every succeeded turn is read
 
 ### E2. Review comments on GitHub
 
-- **Place:** `crates/server/src/pulls.rs`, `thread_comments` and
-  `pull_request_feedback`; the run input in `crates/server/src/api.rs`.
+- **Place:** `crates/server/src/github/read/comments.rs`, `thread_comments`;
+  `crates/server/src/pulls/feedback.rs`, `pull_request_feedback`; the run
+  input in `crates/server/src/api/spec_parts.rs`.
 - **Today:** every unresolved review comment (bots included) and every failing
   check is put in the next run's input. Nothing reads whether a comment asks
   for a change, and nothing on GitHub starts a rework: there is no webhook,
@@ -594,9 +603,9 @@ and `needs_person` are recorded since every succeeded turn is read
 
 ### E3. The runner's check watch
 
-- **Place:** `crates/runner/src/exec/github.rs`, `job_watch_checks` and
-  `open_change_requests`; `failing_checks` in
-  `crates/runner/src/exec/github/checks.rs`.
+- **Place:** `crates/runner/src/exec/pull_jobs.rs`, `job_watch_checks`;
+  `crates/runner/src/exec/github/reviews.rs`, `open_change_requests`;
+  `failing_checks` in `crates/runner/src/exec/github/checks.rs`.
 - **Today:** failing = `failure`, `cancelled`, `timed_out`,
   `action_required`, `startup_failure`, `stale`: the one list in
   `crates/core/src/checks.rs` (`FAILING_CONCLUSIONS`) that the server's merge
@@ -610,7 +619,7 @@ and `needs_person` are recorded since every succeeded turn is read
 
 ### E4. Whom to ask for a review again
 
-- **Place:** `crates/server/src/pulls.rs`, `reviewers_to_ask_again`.
+- **Place:** `crates/server/src/pulls/reading.rs`, `reviewers_to_ask_again`.
 - **Today:** reviewers whose latest word is `CHANGES_REQUESTED` on an older
   commit; the author and `Bot` users are dropped.
 - **Wrong how often:** not recorded: nothing stores this reading.
@@ -716,7 +725,7 @@ Gone: Lumi files a task with the person tool `create_task`.
 
 ### H3. Out-of-memory kills
 
-- **Place:** `crates/runner/src/resources.rs`, `Meter::attach`.
+- **Place:** `crates/runner/src/resources/meter.rs`, `Meter::attach`.
 - **Today:** the `oom_kill` count from the run's cgroup.
 - **Wrong how often:** not recorded: nothing stores this reading.
 - **A wrong answer costs:** a wrong figure in the run's report.
@@ -726,8 +735,8 @@ Gone: Lumi files a task with the person tool `create_task`.
 
 ### I1. Conflicts left by a turn
 
-- **Place:** `crates/runner/src/vcs.rs`, `conflicted_paths`;
-  `crates/runner/src/exec/turn.rs`, the end of a turn.
+- **Place:** `crates/runner/src/vcs/carry.rs`, `conflicted_paths`;
+  `crates/runner/src/exec/turn/ending.rs`, the end of a turn.
 - **Today:** `jj resolve --list` failing with stderr containing `No
   conflicts` → none. Any other jj error fails the turn with jj's message;
   nothing is published and the work stays in its commit.
@@ -738,7 +747,7 @@ Gone: Lumi files a task with the person tool `create_task`.
 
 ### I2. Whether a turn changed anything
 
-- **Place:** `crates/runner/src/exec/turn.rs`, the calls of
+- **Place:** `crates/runner/src/exec/turn/in_checkout.rs`, the calls of
   `changed_paths`; `crates/runner/src/exec/turn/ending.rs`.
 - **Today:** a jj error at the end of a turn fails the turn with jj's
   message; the working-copy commit is neither abandoned nor published. Before
@@ -750,9 +759,10 @@ Gone: Lumi files a task with the person tool `create_task`.
 
 ### I3. Bases, ancestry and jobs
 
-- **Place:** `crates/runner/src/vcs.rs`, `newest_base`, `is_ancestor` and
-  `reuse_workspace`; `crates/runner/src/vcs/unfinished.rs`;
-  `crates/runner/src/exec/jobs.rs`, `job_land` and `job_fetch`.
+- **Place:** `crates/runner/src/vcs/revisions.rs`, `newest_base` and
+  `is_ancestor`; `crates/runner/src/vcs/workspaces.rs`, `reuse_workspace`;
+  `crates/runner/src/vcs/unfinished.rs`; `crates/runner/src/exec/jobs.rs`,
+  `job_land` and `job_fetch`.
 - **Today:** a revset's output empty or not, and exit statuses. No push or
   fetch stderr is read.
 - **Wrong how often:** not recorded: nothing stores this reading.
@@ -766,7 +776,7 @@ person sees, or the input is a fixed format. Wrong how often: not recorded.
 
 | Place | What it reads | Why nothing more follows |
 |---|---|---|
-| `crates/server/src/signin.rs` | The CLI's own prompts `Paste the code` and `enter code:` | It only decides whether the sign-in screen asks for a code. |
+| `crates/server/src/signin/output.rs` | The CLI's own prompts `Paste the code` and `enter code:` | It only decides whether the sign-in screen asks for a code. |
 | `crates/server/src/decision.rs`, `short_name` | A model id's prefix (`jev`, `clef-flash`, `clef`) | Display name only; anything else is "the decision model". |
 | `crates/core/src/transcript.rs`, `Parser` | Error entries in a transcript | Shown in the run log. |
 | `crates/core/src/usage.rs` | Token and cost fields | Numbers for the cost screen. |
