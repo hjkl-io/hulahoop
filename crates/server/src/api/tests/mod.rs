@@ -13,6 +13,7 @@ mod hub_spec;
 mod login_sync;
 mod onboarding;
 mod onboarding_run;
+mod outside_spec;
 mod project_repos;
 mod repository;
 mod started_by;

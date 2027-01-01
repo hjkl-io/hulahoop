@@ -1,6 +1,8 @@
 //! Rows that tests in several modules start from, written as they are stored.
 
 use crate::db::{now_rfc3339, Db};
+use crate::services::hub_issue_comments::{HubIssueCommentService, NewCommentMap};
+use crate::services::hub_issues::BY_HUB;
 use uuid::Uuid;
 
 /// A project of `workspace` and its one repository; answers the repository.
@@ -82,4 +84,22 @@ pub async fn hub_link(
         .execute(&db.pool)
         .await
         .expect("hub_issues holds the link");
+}
+
+/// A comment `login` wrote on the hub issue `issue` is, tied to its hub
+/// comment in `repo`. `outside` says its author is not one of the
+/// repository's own people. Answers the comment's id.
+pub async fn hub_comment(db: &Db, issue: Uuid, repo: Uuid, login: &str, outside: bool) -> Uuid {
+    let id = comment(db, issue, "hub", login).await;
+    let map = NewCommentMap {
+        comment_id: id,
+        issue_id: issue,
+        repo_id: repo,
+        hub_ref: &format!("github-{id}"),
+        created_by: BY_HUB,
+        author_login: login,
+        outside,
+    };
+    HubIssueCommentService::map_in(&db.orm, map).await.unwrap();
+    id
 }

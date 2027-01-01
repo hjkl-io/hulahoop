@@ -8,6 +8,7 @@ mod issue_sync;
 mod marker;
 mod notes;
 mod outside;
+mod outside_mark;
 mod pull_actions;
 mod release_drafts;
 mod releases;

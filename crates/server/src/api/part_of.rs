@@ -2,6 +2,7 @@
 //! description covers only its part.
 
 use super::run_plan;
+use super::spec_parts::written_outside;
 use crate::engine::Engine;
 use crate::services::{IssueLinkService, IssueService};
 use hulahoop_core::runspec::PartOfInput;
@@ -20,10 +21,12 @@ pub(super) async fn run_part_of(
     };
     let parent = IssueService::new(&engine.db).get(parent).await?;
     let plan = run_plan(engine, parent.id).await?;
+    let from_outside = written_outside(engine, parent.id).await?;
     Ok(Some(PartOfInput {
         key: parent.issue_key,
         title: parent.title,
         body: parent.body,
         plan: plan.map(|plan| plan.content),
+        from_outside,
     }))
 }

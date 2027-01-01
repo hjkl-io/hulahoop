@@ -2,7 +2,7 @@
 
 use super::spec_parts::{
     clone_token, project_repos, project_repos_envelope, record_credential, record_sandbox,
-    run_comments, run_files, run_plan, run_project_files, run_pull_request,
+    run_comments, run_files, run_plan, run_project_files, run_pull_request, written_outside,
 };
 use super::{
     blocked_answer, clone_url, commit_title, host_path, part_of, repository, returned, started_by,
@@ -190,6 +190,7 @@ pub(super) async fn build_spec(engine: &Engine, run: &Run) -> anyhow::Result<(Va
             title: issue.title.clone(),
             body: issue.body.clone(),
             priority: issue.priority.clone(),
+            from_outside: written_outside(engine, issue.id).await?,
         },
         repo: repo.as_ref().map(|repo| RepoInput {
             name: repo.name.clone(),

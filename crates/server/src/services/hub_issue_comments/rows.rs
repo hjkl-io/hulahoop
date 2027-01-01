@@ -19,6 +19,14 @@ pub struct HubCommentMap {
     pub created_at: String,
 }
 
+impl HubCommentMap {
+    /// The login of whoever wrote it, when they are not one of the repository's
+    /// own people.
+    pub fn from_outside(&self) -> Option<&str> {
+        self.outside.then_some(self.author_login.as_str())
+    }
+}
+
 impl From<Model> for HubCommentMap {
     fn from(row: Model) -> Self {
         Self {

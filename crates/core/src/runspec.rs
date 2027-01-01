@@ -110,6 +110,9 @@ pub struct PartOfInput {
     pub body: String,
     /// The parent's plan, whole; `None` when it has none.
     pub plan: Option<String>,
+    /// The hub login of whoever wrote this, when they are not in the workspace.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub from_outside: Option<String>,
 }
 
 /// One sub-task of a parent, as the parent's run reads it.
@@ -218,6 +221,9 @@ pub struct CommentInput {
     pub author: String,
     pub body: String,
     pub created_at: String,
+    /// The hub login of whoever wrote this, when they are not in the workspace.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub from_outside: Option<String>,
 }
 
 /// One skill, ready to be written as `SKILL.md`. The body is the whole file as
@@ -241,6 +247,9 @@ pub struct IssueInput {
     pub title: String,
     pub body: String,
     pub priority: String,
+    /// The hub login of whoever wrote this, when they are not in the workspace.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub from_outside: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]

@@ -10,6 +10,7 @@ fn spec(body: &str) -> RunSpec {
             title: "Add multiplication".into(),
             body: body.into(),
             priority: "high".into(),
+            from_outside: None,
         },
         repo: Some(RepoInput {
             name: "fixture".into(),
@@ -37,6 +38,7 @@ fn spec(body: &str) -> RunSpec {
             author: "you".into(),
             body: "Please keep the API stable.".into(),
             created_at: "2026-01-01T00:00:00Z".into(),
+            from_outside: None,
         }],
         plan: None,
         pull_request: None,
@@ -320,4 +322,32 @@ fn the_input_holds_no_line_limit() {
     value["limits"]["diff_line_limit"] = serde_json::json!(2000);
     let read: RunSpec = serde_json::from_value(value).unwrap();
     assert_eq!(read, spec("body"));
+}
+
+/// An input written before the field was there has no `from_outside`, and one
+/// written for text from inside is the same.
+#[test]
+fn an_input_without_from_outside_still_reads() {
+    let mut value = serde_json::to_value(spec("body")).unwrap();
+    value["part_of"] =
+        serde_json::json!({ "key": "HUL-1", "title": "Whole", "body": "Goal", "plan": null });
+    assert!(!value.to_string().contains("from_outside"), "{value}");
+
+    let read: RunSpec = serde_json::from_value(value.clone()).unwrap();
+
+    assert_eq!(serde_json::to_value(read).unwrap(), value);
+}
+
+#[test]
+fn from_outside_round_trips_on_the_task_a_comment_and_the_parent() {
+    let mut value = serde_json::to_value(spec("body")).unwrap();
+    value["part_of"] =
+        serde_json::json!({ "key": "HUL-1", "title": "Whole", "body": "Goal", "plan": null });
+    value["issue"]["from_outside"] = "octocat".into();
+    value["comments"][0]["from_outside"] = "stranger".into();
+    value["part_of"]["from_outside"] = "reporter".into();
+
+    let read: RunSpec = serde_json::from_value(value.clone()).unwrap();
+
+    assert_eq!(serde_json::to_value(read).unwrap(), value);
 }
