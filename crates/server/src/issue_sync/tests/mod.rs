@@ -1,9 +1,13 @@
+mod adoption;
 mod comments;
 mod filing;
 mod mode;
 mod outside;
 mod owned_text;
 mod problems;
+mod publish_problems;
+mod published_text;
+mod publishing;
 mod quiet;
 mod switching;
 mod text;

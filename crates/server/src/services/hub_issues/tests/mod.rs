@@ -193,3 +193,43 @@ async fn unlinking_the_repository_forgets_its_links_and_leaves_the_others() {
     assert!(links.of_issue(issue).await.unwrap().is_none());
     assert!(RepoService::new(&db).find(home).await.unwrap().is_some());
 }
+
+#[tokio::test]
+async fn what_was_sent_is_recorded_on_the_issues_hulahoop_published() {
+    let (db, workspace) = TestDb::new("hub-issues-sent").await;
+    let repo = repository(&db, workspace).await;
+    let other_repo = repository(&db, workspace).await;
+    let links = HubIssueService::new(&db);
+    let mut tasks = Vec::new();
+    for (at, number, created_by, in_repo) in [
+        (1, 52, BY_HULAHOOP, repo),
+        (2, 51, BY_HULAHOOP, repo),
+        (3, 53, BY_HUB, repo),
+        (4, 51, BY_HULAHOOP, other_repo),
+    ] {
+        let issue = task(&db, workspace, repo, at).await;
+        let new = NewLink {
+            number,
+            created_by,
+            ..link(issue, in_repo, false)
+        };
+        HubIssueService::link_in(&db.orm, new).await.unwrap();
+        tasks.push(issue);
+    }
+    let published = links.published_in(repo).await.unwrap();
+    let numbers: Vec<_> = published.iter().map(|link| link.number).collect();
+    assert_eq!(numbers, [51, 52]);
+
+    let before = links.of_issue(tasks[0]).await.unwrap().unwrap();
+    let later = "2027-01-01T09:00:00Z";
+    links.set_sent(tasks[0], "bb02", Some(later)).await.unwrap();
+    links.set_sent(tasks[0], "cc03", None).await.unwrap();
+    let expected = HubIssueLink {
+        text_seen: "cc03".into(),
+        hub_updated_at: Some(later.into()),
+        ..before
+    };
+    assert_eq!(links.of_issue(tasks[0]).await.unwrap(), Some(expected));
+    let untouched = links.of_issue(tasks[1]).await.unwrap().unwrap();
+    assert_eq!(untouched.text_seen, "aa01");
+}

@@ -7,9 +7,12 @@ use crate::issue_sync::IssueSync;
 use crate::model::{Comment, Issue, Repo};
 use crate::services::hub_issue_syncs::HubIssueSync;
 use crate::services::hub_issues::HubIssueLink;
+use crate::services::issues::TextField;
 use crate::services::{
-    CommentService, HubIssueService, HubIssueSyncService, IssueService, RepoService, RunService,
+    CommentService, HubIssueService, HubIssueSyncService, IssueService, MilestoneService,
+    RepoService, RunService,
 };
+use crate::tasks::NewIssue;
 use uuid::Uuid;
 
 /// Who files issues without being anybody in the workspace.
@@ -25,6 +28,13 @@ pub(super) struct SyncWorld {
 pub(super) async fn sync_world() -> SyncWorld {
     let world = quiet_world().await;
     world.set(IssueSync::Inbound).await;
+    world
+}
+
+/// The world with the repository's sync on Two-way.
+pub(super) async fn two_way_world() -> SyncWorld {
+    let world = quiet_world().await;
+    world.set(IssueSync::TwoWay).await;
     world
 }
 
@@ -52,6 +62,62 @@ impl SyncWorld {
             .set_issue_sync(user, self.base.repo, mode)
             .await
             .unwrap();
+    }
+
+    /// A new milestone of the workspace.
+    pub(super) async fn milestone(&self) -> Uuid {
+        MilestoneService::new(&self.base.engine.db)
+            .create(self.workspace, None, "Beta".into(), String::new(), None)
+            .await
+            .unwrap()
+            .id
+    }
+
+    /// Files a Backlog task in the world's repository.
+    pub(super) async fn write_task(
+        &self,
+        title: &str,
+        body: &str,
+        milestone_id: Option<Uuid>,
+    ) -> Issue {
+        let new = NewIssue {
+            repo_id: Some(self.base.repo),
+            project_id: self.base.task().await.project_id,
+            title: title.into(),
+            body: body.into(),
+            milestone_id,
+            ..NewIssue::default()
+        };
+        self.base.engine.create_issue(new).await.unwrap()
+    }
+
+    /// Files a task that waits to be published.
+    pub(super) async fn planned_task(&self, title: &str, body: &str) -> Issue {
+        let milestone = self.milestone().await;
+        self.write_task(title, body, Some(milestone)).await
+    }
+
+    /// Changes a task's title or description, as a person's edit does.
+    pub(super) async fn edit_task(&self, id: Uuid, field: TextField, text: &str) {
+        IssueService::new(&self.base.engine.db)
+            .set_text(id, field, text)
+            .await
+            .unwrap();
+    }
+
+    /// The link of a task, if it is an issue on the hub.
+    pub(super) async fn link_of(&self, issue: Uuid) -> Option<HubIssueLink> {
+        HubIssueService::new(&self.base.engine.db)
+            .of_issue(issue)
+            .await
+            .unwrap()
+    }
+
+    /// The issue writes the hub was sent, in order.
+    pub(super) fn writes(&self) -> Vec<&'static str> {
+        let mut calls = self.hub().calls();
+        calls.retain(|call| ["create_issue", "change_issue"].contains(call));
+        calls
     }
 
     /// One round over every syncing repository.
@@ -159,4 +225,12 @@ impl SyncWorld {
 /// What the server notes on a task, as [`SyncWorld::said`] gives it.
 pub(super) fn noted(body: &str) -> (String, String) {
     ("server".into(), body.into())
+}
+
+/// The text a task's issue is to hold, written out as the hub stores it.
+pub(super) fn issue_text(task: &Issue) -> String {
+    format!(
+        "{}\n\n---\nHulahoop task `{}`\n<!-- hulahoop-task: {} -->",
+        task.body, task.issue_key, task.id
+    )
 }
