@@ -2,7 +2,9 @@
 //! never stops a lone run above the floor, and a run's ceiling follows what
 //! the host has available.
 
-use crate::shares::{hard_limit, memory_guard, Groups, Guarded, MemoryGuard, VERY_LOW};
+use crate::shares::{
+    hard_limit, memory_guard, Groups, Guarded, MemoryGuard, CEILING_ROOM, VERY_LOW,
+};
 #[cfg(target_os = "linux")]
 use std::process::Command;
 use std::time::Duration;
@@ -145,19 +147,51 @@ fn a_lone_paused_run_goes_on_and_is_not_stopped_for_waiting() {
 }
 
 /// A run's ceiling leaves the host a gigabyte of what is available now, and
-/// is never more than the old figure nor less than what it holds.
+/// is never more than the old figure nor less than what it holds plus the floor.
 #[test]
 fn a_runs_ceiling_follows_what_the_host_has_available() {
     assert_eq!(hard_limit(16 * GIB, 2 * GIB, 9 * GIB, GIB, 0), 9 * GIB);
-    // Nothing to spare: the run cannot grow.
-    assert_eq!(hard_limit(16 * GIB, 2 * GIB, 512 * MIB, GIB, 0), GIB);
-    assert_eq!(hard_limit(16 * GIB, 2 * GIB, GIB, GIB, 0), GIB);
+    // Nothing to spare: the run keeps the floor.
+    assert_eq!(
+        hard_limit(16 * GIB, 2 * GIB, 512 * MIB, GIB, 0),
+        GIB + 256 * MIB
+    );
+    assert_eq!(hard_limit(16 * GIB, 2 * GIB, GIB, GIB, 0), GIB + 256 * MIB);
     // More available than the host has for runs: the old figure bounds it.
     assert_eq!(hard_limit(16 * GIB, 2 * GIB, 20 * GIB, GIB, 0), 14 * GIB);
     // Others hold most of it: what it holds and a little, at most.
     let crowded = hard_limit(16 * GIB, 2 * GIB, 9 * GIB, 6 * GIB, 12 * GIB);
     assert!(crowded <= 6 * GIB + 256 * MIB, "{crowded}");
     assert!(crowded >= 6 * GIB, "{crowded}");
+}
+
+/// A run that holds nothing yet, or little, gets room for its agent to start
+/// however little the host has available.
+#[test]
+fn a_fresh_runs_ceiling_lets_its_agent_start() {
+    assert_eq!(CEILING_ROOM, 256 * MIB);
+    for available in [0, VERY_LOW, GIB - 1, GIB, GIB + 256 * MIB] {
+        assert_eq!(
+            hard_limit(16 * GIB, 2 * GIB, available, 0, 0),
+            256 * MIB,
+            "{available} bytes available"
+        );
+    }
+    // Just above the band, what the host can spare decides.
+    assert_eq!(
+        hard_limit(16 * GIB, 2 * GIB, GIB + 300 * MIB, 0, 0),
+        300 * MIB
+    );
+    // Holding little: the room is on top of it.
+    assert_eq!(
+        hard_limit(16 * GIB, 2 * GIB, 600 * MIB, 8 * MIB, 0),
+        264 * MIB
+    );
+    // Crowded and low at once: one floor serves both.
+    assert_eq!(
+        hard_limit(16 * GIB, 2 * GIB, 700 * MIB, 0, 14 * GIB),
+        256 * MIB
+    );
 }
 
 /// The group files are plain files, so a directory stands in for the

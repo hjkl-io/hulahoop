@@ -174,14 +174,31 @@ its allowance on two samples in a row is stopped as `over_allowance`, started
 again by the server and told to ask first.
 
 - Linux with control groups (`HULAHOOP_CGROUPS=1`): the run's group also gets
-  `memory.max` = allowance + 512 MiB while the agent lives, and no soft limit.
-  A kernel kill in the group there ends the run the same way.
+  `memory.max` = allowance + 512 MiB or the run's ordinary ceiling (below),
+  whichever is lower, while the agent lives, and no soft limit. A kernel kill
+  in the group there ends the run the same way.
 - Linux without control groups, and macOS: only the samples hold the rule. A
   burst between two samples is the memory guard's to catch.
 
 The rule holds only while the agent lives: setup, format and check commands
 keep the ordinary limits. Time spent waiting for build room does not count
 toward the wall clock; 240 minutes of it stop the run as `room_wait`.
+
+## A run's memory ceiling
+
+On Linux with control groups (`HULAHOOP_CGROUPS=1`) every run's group has a
+ceiling, rewritten on every runner tick.
+
+- `memory.max` is the lower of two figures: the host's memory, less the
+  reserve, less what the other runs hold; and what the run holds, plus what the
+  host has available, less 1 GiB.
+- It is never under what the run holds plus 256 MiB, so a run that holds
+  nothing yet can start when the host has under 1 GiB available. There the
+  ceiling only ends a process that grows faster than that between two ticks;
+  what stops a run is the memory guard, once the host has under 512 MiB
+  available.
+- `memory.high` is an even share of the host's memory less the reserve, set
+  only when the host has swap.
 
 ## Known limits
 
