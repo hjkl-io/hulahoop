@@ -20,3 +20,21 @@ fn two_way_and_unknown_words_each_have_their_own_refusal() {
         );
     }
 }
+
+#[test]
+fn every_mode_is_read_back_from_its_column() {
+    for (word, mode) in [
+        ("off", IssueSync::Off),
+        ("inbound", IssueSync::Inbound),
+        ("two_way", IssueSync::TwoWay),
+    ] {
+        assert_eq!(mode.as_str(), word);
+        assert_eq!(IssueSync::stored(word).unwrap(), mode);
+    }
+    for word in ["both", "Two_way", ""] {
+        assert_eq!(
+            IssueSync::stored(word).unwrap_err().to_string(),
+            format!("`{word}` is not a stored sync mode.")
+        );
+    }
+}

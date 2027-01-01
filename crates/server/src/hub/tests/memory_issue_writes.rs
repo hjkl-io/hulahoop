@@ -16,6 +16,16 @@ impl Issues {
             Err(refusal(method, 422, "Validation Failed"))
         }
     }
+
+    /// Refuses a title a test has refused.
+    fn check_title(&self, method: &str, title: Option<&str>) -> Result<()> {
+        let refused = |title| self.refused_titles.iter().any(|held| held == title);
+        if title.is_some_and(refused) {
+            Err(refusal(method, 422, "Validation Failed"))
+        } else {
+            Ok(())
+        }
+    }
 }
 
 impl MemoryHub {
@@ -23,6 +33,12 @@ impl MemoryHub {
     /// `None`. Reads still answer.
     pub(crate) fn refuse_issue_writes(&self, status: Option<u16>) {
         self.held_issues().write_refusal = status;
+    }
+
+    /// From now on an issue cannot be given this title, when it is filed or
+    /// later. Every other write goes through.
+    pub(crate) fn refuse_issue_titled(&self, title: &str) {
+        self.held_issues().refused_titles.push(title.into());
     }
 
     /// From now on Hulahoop's login says it may not write issues. A write that
@@ -55,6 +71,7 @@ impl MemoryHub {
         // Issues and pull requests share their numbers, as on GitHub.
         let last_pull = self.last_pull();
         let mut held = self.held_issues();
+        held.check_title("create_issue", Some(new.title))?;
         held.check_milestone("create_issue", new.milestone)?;
         let last_issue = held.issues.keys().copied().max().unwrap_or_default();
         let number = last_pull.max(last_issue) + 1;
@@ -80,6 +97,7 @@ impl MemoryHub {
         if !held.issues.contains_key(&number) {
             return Err(refusal("change_issue", 404, "Not Found"));
         }
+        held.check_title("change_issue", change.title)?;
         held.check_milestone("change_issue", change.milestone.flatten())?;
         held.change(number, |issue| {
             if let Some(title) = change.title {

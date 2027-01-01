@@ -1,16 +1,21 @@
-//! The poll that brings a repository's hub issues in as tasks.
+//! The poll that brings a repository's hub issues in as tasks, and on Two-way
+//! publishes tasks as issues.
 //!
 //! A round reads each syncing repository with Hulahoop's own login: the issues
-//! first (`import.rs`), then the comments on them (`comments.rs`).
+//! first (`import.rs`), then the comments on them (`comments.rs`). On Two-way,
+//! once both are read, it writes what the hub lacks (`publish.rs`).
 
+use super::IssueSync;
 use crate::db::now_rfc3339;
 use crate::engine::Engine;
-use crate::hub::{HubError, HubIssues, TokenUse};
+use crate::hub::{Hub, HubError, HubIssues, HubLogin, TokenUse};
 use crate::model::Repo;
 use crate::services::hub_issue_syncs::HubIssueSync;
 use crate::services::{HubIssueSyncService, RepoService};
 use anyhow::{anyhow, bail, Error, Result};
 use chrono::{DateTime, FixedOffset};
+use std::fmt;
+use std::fmt::{Display, Formatter};
 use std::sync::Arc;
 use std::time::Duration;
 use tokio::sync::{Mutex, Notify};
@@ -38,12 +43,76 @@ pub(super) struct Round<'a> {
     pub(super) hub: &'a dyn HubIssues,
     /// The repository's sync as it was when the round began.
     pub(super) sync: &'a HubIssueSync,
+    /// Hulahoop's own login on the hub.
+    pub(super) login: &'a dyn HubLogin,
+    /// The account that login writes issues as, when known.
+    pub(super) bot_login: Option<String>,
+}
+
+/// What a round needs of a repository and its hub, before anything is read.
+struct Reached {
+    sync: HubIssueSync,
+    workspace: Uuid,
+    owner: String,
+    name: String,
+    client: Arc<dyn Hub>,
+    login: Arc<dyn HubLogin>,
+}
+
+impl Reached {
+    fn round<'a>(&'a self, repo: &'a Repo) -> Result<Round<'a>> {
+        let Some(hub) = self.client.issues() else {
+            bail!(
+                "The hub that holds `{}` has no issues to read.",
+                shown_name(repo)
+            );
+        };
+        Ok(Round {
+            repo,
+            workspace: self.workspace,
+            owner: &self.owner,
+            name: &self.name,
+            hub,
+            sync: &self.sync,
+            login: self.login.as_ref(),
+            bot_login: self.login.bot_login(),
+        })
+    }
+}
+
+/// What stopped a repository's round, by the pass it came from: a hub refuses
+/// a read and a write with the same status.
+pub(super) enum Stopped {
+    /// Reaching the hub or reading from it failed.
+    Read(Error),
+    /// Publishing failed.
+    Write(Error),
+    /// The login may not write issues, so nothing was sent.
+    WriteDenied,
+}
+
+impl Stopped {
+    fn error(&self) -> Option<&Error> {
+        match self {
+            Self::Read(error) | Self::Write(error) => Some(error),
+            Self::WriteDenied => None,
+        }
+    }
+}
+
+impl Display for Stopped {
+    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Read(error) | Self::Write(error) => write!(f, "{error:#}"),
+            Self::WriteDenied => f.write_str("the login may not write issues"),
+        }
+    }
 }
 
 impl Engine {
     /// The issue poll: once at start, then every [`ISSUE_SYNC_INTERVAL`], or
-    /// sooner when a repository is set to Inbound. A failed round is logged
-    /// and tried again.
+    /// sooner when a repository is set to Inbound or Two-way. A failed round is
+    /// logged and tried again.
     pub async fn issue_sync_loop(self: Arc<Self>) {
         loop {
             if let Err(error) = self.sync_issues(None).await {
@@ -71,13 +140,13 @@ impl Engine {
             }
             let problem = match self.sync_repo_issues(&repo).await {
                 Ok(()) => None,
-                Err(error) => {
-                    tracing::warn!("issues of {} were not synced: {error:#}", repo.name);
-                    if let Some(until) = HubError::rate_limit(&error) {
+                Err(stopped) => {
+                    tracing::warn!("issues of {} were not synced: {stopped}", repo.name);
+                    if let Some(until) = stopped.error().and_then(HubError::rate_limit) {
                         self.github_cache.limit_until(until);
                         return Ok(());
                     }
-                    Some(worded(&repo, &error))
+                    Some(worded(&repo, &stopped))
                 }
             };
             syncs.set_problem(repo.id, problem.as_deref()).await?;
@@ -85,53 +154,73 @@ impl Engine {
         Ok(())
     }
 
-    /// Reads what changed in one repository. Each cursor is stored as far as
-    /// its pass came, also when the pass then failed.
-    async fn sync_repo_issues(&self, repo: &Repo) -> Result<()> {
+    /// Reads what changed in one repository and, on Two-way, then publishes
+    /// what its hub lacks.
+    async fn sync_repo_issues(&self, repo: &Repo) -> Result<(), Stopped> {
+        let reached = self.reach(repo).await.map_err(Stopped::Read)?;
+        let round = reached.round(repo).map_err(Stopped::Read)?;
+        self.read_round(&round).await.map_err(Stopped::Read)?;
+        let mode = RepoService::new(&self.db).issue_sync(repo.id).await;
+        if mode.map_err(Stopped::Read)? != IssueSync::TwoWay {
+            return Ok(());
+        }
+        match self.publish_issues(&round).await {
+            Ok(true) => Ok(()),
+            Ok(false) => Err(Stopped::WriteDenied),
+            Err(error) => Err(Stopped::Write(error)),
+        }
+    }
+
+    /// Finds the repository on its hub, with Hulahoop's own login.
+    async fn reach(&self, repo: &Repo) -> Result<Reached> {
         // First, so that there is a row to record a problem on.
         let sync = self.begun_sync(repo.id).await?;
-        let Some(token) = self.repo_token(repo, TokenUse::Repository).await else {
-            bail!(
+        let unreachable = || {
+            anyhow!(
                 "GitHub is not connected, or its App cannot reach `{}`.",
                 shown_name(repo)
-            );
+            )
         };
+        let token = self.repo_token(repo, TokenUse::Repository).await;
+        let token = token.ok_or_else(unreachable)?;
         let kind = self.hubs.get(&repo.hub)?;
+        let login = kind.login(self).await.ok().flatten();
+        let login = login.ok_or_else(unreachable)?;
         let remote = repo.remote_url.as_deref().unwrap_or_default();
         let (owner, name) = kind
             .split_remote(remote)
             .ok_or_else(|| anyhow!("`{}` has no remote on a code hub.", repo.name))?;
-        let client = kind.client(self, &token);
-        let Some(hub) = client.issues() else {
-            bail!(
-                "The hub that holds `{}` has no issues to read.",
-                shown_name(repo)
-            );
-        };
         let workspace = RepoService::new(&self.db)
             .workspace_of(repo.id)
             .await?
             .ok_or_else(|| anyhow!("repository {} not found", repo.id))?;
-        let round = Round {
-            repo,
+        Ok(Reached {
+            sync,
             workspace,
-            owner: &owner,
-            name: &name,
-            hub,
-            sync: &sync,
-        };
+            owner,
+            name,
+            client: kind.client(self, &token),
+            login,
+        })
+    }
 
+    /// The two read passes. Each cursor is stored as far as its pass came, also
+    /// when the pass then failed.
+    async fn read_round(&self, round: &Round<'_>) -> Result<()> {
+        let repo_id = round.repo.id;
         let syncs = HubIssueSyncService::new(&self.db);
-        let (issues, outcome) = self.import_issues(&round).await;
+        let (issues, outcome) = self.import_issues(round).await;
         syncs
-            .advance(repo.id, issues.as_deref(), None, &now_rfc3339())
+            .advance(repo_id, issues.as_deref(), None, &now_rfc3339())
             .await?;
         outcome?;
 
-        let upto = issues.as_deref().or(sync.issues_seen_until.as_deref());
-        let (comments, outcome) = self.import_comments(&round, upto).await;
+        let upto = issues
+            .as_deref()
+            .or(round.sync.issues_seen_until.as_deref());
+        let (comments, outcome) = self.import_comments(round, upto).await;
         syncs
-            .advance(repo.id, None, comments.as_deref(), &now_rfc3339())
+            .advance(repo_id, None, comments.as_deref(), &now_rfc3339())
             .await?;
         outcome
     }
@@ -163,12 +252,18 @@ fn shown_name(repo: &Repo) -> String {
 }
 
 /// What a person reads when a repository's issues could not be synced.
-fn worded(repo: &Repo, error: &Error) -> String {
-    match HubError::of(error).and_then(|refused| refused.status) {
-        Some(403) => format!(
+fn worded(repo: &Repo, stopped: &Stopped) -> String {
+    let status = |error| HubError::of(error).and_then(|refused| refused.status);
+    match stopped {
+        Stopped::Read(error) if status(error) == Some(403) => format!(
             "Hulahoop's GitHub App may not read issues in `{}`. Grant it the Issues permission.",
             shown_name(repo)
         ),
-        _ => format!("{error:#}"),
+        Stopped::Write(error) if !matches!(status(error), Some(401 | 403)) => format!("{error:#}"),
+        Stopped::WriteDenied | Stopped::Write(_) => format!(
+            "Hulahoop's GitHub App may not write issues in `{}`. Grant it Issues: Read and write.",
+            shown_name(repo)
+        ),
+        Stopped::Read(error) => format!("{error:#}"),
     }
 }

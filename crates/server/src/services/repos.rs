@@ -120,7 +120,7 @@ impl<'a> RepoService<'a> {
             .into_tuple()
             .one(&self.db.orm)
             .await?;
-        IssueSync::parse(&stored.ok_or_else(|| anyhow!("repository {id} not found"))?)
+        IssueSync::stored(&stored.ok_or_else(|| anyhow!("repository {id} not found"))?)
     }
 
     /// Store how a repository's issues are synced. Who may choose it is the

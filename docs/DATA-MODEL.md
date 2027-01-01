@@ -482,7 +482,9 @@ edited like any other.
 
 `hub_issues` says which task is which issue, one row per linked task. The poll
 (`issue_sync/import.rs`) writes it with the task and updates `state`,
-`text_seen` and `hub_updated_at`; a person's acceptance (`outside.rs`) writes
+`text_seen` and `hub_updated_at`; for a task Hulahoop publishes,
+`issue_sync/publish.rs` writes it after the issue and updates `text_seen` and
+`hub_updated_at` with each text it sends; a person's acceptance (`outside.rs`) writes
 `accepted_at` and `accepted_by`. `(repo_id, number)` is unique: one issue is one
 task.
 
@@ -490,12 +492,12 @@ task.
 | --- | --- |
 | `issue_id` | the task; the primary key |
 | `repo_id`, `number`, `url` | the repository, and the issue's number and page on its hub |
-| `created_by` | the side that created it: `hub` or `hulahoop` |
+| `created_by` | the side that created it: `hub`, or `hulahoop` for a task published as an issue |
 | `author_login` | the login of whoever filed it |
 | `outside` | 1 when its author is not one of the repository's own people |
 | `accepted_at`, `accepted_by` | when a person accepted an outside issue, and who. `accepted_by` has no foreign key: removing the person does not undo it |
 | `state` | `open` or `closed`, as last seen |
-| `text_seen` | SHA-256 hex of the title, a newline and the description as last imported, which tells a change on the hub from a tick written here |
+| `text_seen` | SHA-256 hex of the title, a newline and the description as last imported, which tells a change on the hub from a tick written here. With `created_by = hulahoop`: of the title and the issue text as last sent, which tells an edited task from one the hub already has |
 | `hub_updated_at` | when the hub last changed it, in the hub's words |
 | `created_at` | when the link was written |
 
@@ -519,13 +521,13 @@ A comment written on the hub has `comments.author_type = hub` and the writer's
 login in `comments.author_id`.
 
 `hub_issue_syncs` holds one row per repository whose sync was ever turned on.
-Choosing Inbound writes it (`issue_sync/setting.rs`), or the first poll that
+Choosing Inbound or Two-way writes it (`issue_sync/setting.rs`), or the first poll that
 meets a repository without one. The poll (`issue_sync/poll.rs`) writes the
 cursors, `problem` and `synced_at`, and only when a value changes, so a quiet
 poll announces nothing in the change feed.
 
 `started_at` is written once. Only an issue created at or after it comes in.
-Off and Inbound again keeps it and the cursors, so what was filed in between
+Off and on again keeps it and the cursors, so what was filed in between
 comes in then.
 
 | column | what it holds |

@@ -11,7 +11,8 @@ use sea_orm::{ColumnTrait, Condition, EntityTrait, JoinType, QueryFilter, QueryS
 use std::collections::{HashMap, HashSet};
 use uuid::Uuid;
 
-const CLOSED: [&str; 2] = ["done", "cancelled"];
+/// The statuses of a finished task.
+pub(super) const CLOSED: [&str; 2] = ["done", "cancelled"];
 
 /// A task that may wait in the Inbox, as the Inbox rule reads it.
 #[derive(Clone, Debug, PartialEq, Eq)]

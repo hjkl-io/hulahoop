@@ -27,6 +27,8 @@ pub(super) struct Issues {
     hidden: bool,
     /// The status every write is refused with, while it is.
     pub(super) write_refusal: Option<u16>,
+    /// The titles a write is refused for.
+    pub(super) refused_titles: Vec<String>,
     /// Hulahoop's login says it may not write issues.
     pub(super) writes_denied: bool,
 }
