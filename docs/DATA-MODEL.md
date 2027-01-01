@@ -475,15 +475,16 @@ address that issued it; another address registers again) and `push_paused_until`
 ## Tasks from a hub's issues
 
 Three tables tie tasks to the issues on a repository's hub
-([HUBS.md](HUBS.md)). Nothing fills them yet: the poll that will is not built.
+([HUBS.md](HUBS.md)). The issue poll fills them (`crates/server/src/issue_sync/`).
 A row goes with its task, comment or repository through the foreign keys'
 cascades, so unlinking a repository forgets its links and its tasks are then
 edited like any other.
 
 `hub_issues` says which task is which issue, one row per linked task. The poll
-writes it with the task and updates `state`, `text_seen` and `hub_updated_at`;
-a person's acceptance writes `accepted_at` and `accepted_by`. `(repo_id, number)`
-is unique: one issue is one task.
+(`issue_sync/import.rs`) writes it with the task and updates `state`,
+`text_seen` and `hub_updated_at`; a person's acceptance (`outside.rs`) writes
+`accepted_at` and `accepted_by`. `(repo_id, number)` is unique: one issue is one
+task.
 
 | column | what it holds |
 | --- | --- |
@@ -502,8 +503,9 @@ The title and description of a task with `created_by = hub` are the hub's: a
 person's or Lumi's edit of them is refused (`issue_sync/owned_text.rs`). A
 checklist tick still writes into the description.
 
-`hub_issue_comments` says which comment is which hub comment. The poll writes a
-row with the comment, and never changes it. `(repo_id, hub_ref)` is unique.
+`hub_issue_comments` says which comment is which hub comment. The poll
+(`issue_sync/comments.rs`) writes a row with the comment, and never changes it.
+`(repo_id, hub_ref)` is unique.
 
 | column | what it holds |
 | --- | --- |
@@ -517,8 +519,14 @@ A comment written on the hub has `comments.author_type = hub` and the writer's
 login in `comments.author_id`.
 
 `hub_issue_syncs` holds one row per repository whose sync was ever turned on.
-The poll writes it, and only when a value changes, so a quiet poll announces
-nothing in the change feed.
+Choosing Inbound writes it (`issue_sync/setting.rs`), or the first poll that
+meets a repository without one. The poll (`issue_sync/poll.rs`) writes the
+cursors, `problem` and `synced_at`, and only when a value changes, so a quiet
+poll announces nothing in the change feed.
+
+`started_at` is written once. Only an issue created at or after it comes in.
+Off and Inbound again keeps it and the cursors, so what was filed in between
+comes in then.
 
 | column | what it holds |
 | --- | --- |

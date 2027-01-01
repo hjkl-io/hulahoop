@@ -83,6 +83,15 @@ impl IssueService<'_> {
     /// File a task in the backlog and return its id. Columns not named keep
     /// the schema's defaults.
     pub async fn create(&self, new: IssueRecord<'_>) -> Result<Uuid> {
+        Self::create_in(&self.db.orm, new).await
+    }
+
+    /// [`create`](Self::create) inside a transaction the caller holds, so the
+    /// task is filed or dropped together with the caller's other writes.
+    pub async fn create_in<C: ConnectionTrait>(
+        connection: &C,
+        new: IssueRecord<'_>,
+    ) -> Result<Uuid> {
         let id = Uuid::now_v7();
         let now = now_rfc3339();
         let row = ActiveModel {
@@ -103,7 +112,7 @@ impl IssueService<'_> {
             ..Default::default()
         };
         Issues::insert(row)
-            .exec_without_returning(&self.db.orm)
+            .exec_without_returning(connection)
             .await?;
         Ok(id)
     }

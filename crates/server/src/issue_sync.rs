@@ -1,13 +1,18 @@
 //! Issue sync: whether the issues on a repository's hub come in as tasks. An
 //! owner chooses it per repository; the choice is stored in `repos.issue_sync`.
 //! A task that is such an issue has a link to it (`services/hub_issues.rs`);
-//! when the hub created it, its title and description are edited there.
+//! when the hub created it, its title and description are edited there. A poll
+//! reads every syncing repository's issues and comments (`poll.rs`).
 
+mod comments;
+mod import;
 mod mode;
 mod owned_text;
+mod poll;
 mod setting;
 
 pub use mode::IssueSync;
+pub use poll::IssueSyncSignal;
 
 #[cfg(test)]
 mod tests;

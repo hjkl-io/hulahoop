@@ -303,6 +303,8 @@ pub async fn serve(args: Vec<String>) -> anyhow::Result<()> {
 
     // Pull requests are read from a cache this keeps in step with GitHub.
     tokio::spawn(engine.clone().pull_sync_loop());
+    // Issues filed on a hub come in as tasks, where an owner turned that on.
+    tokio::spawn(engine.clone().issue_sync_loop());
     // After a merge, the other pull requests are asked again until GitHub
     // has worked out whether they conflict.
     tokio::spawn(engine.clone().conflict_check_loop());

@@ -429,6 +429,6 @@ impl Hub for MemoryHub {
 
     fn issues(&self) -> Option<&dyn HubIssues> {
         self.state().probes.push("issues");
-        Some(self)
+        self.has_issues().then_some(self as &dyn HubIssues)
     }
 }
