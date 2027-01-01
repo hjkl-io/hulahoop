@@ -1,0 +1,102 @@
+//! How the memory hub answers a caller that writes its issues, and how a test
+//! has those writes refused.
+
+use super::memory::{refusal, MemoryHub, BOT};
+use super::memory_issues::{user, Issues};
+use crate::hub::{HubIssue, IssueChange, NewIssue};
+use anyhow::Result;
+
+impl Issues {
+    /// Refuses a milestone the hub does not hold.
+    fn check_milestone(&self, method: &str, milestone: Option<i64>) -> Result<()> {
+        let held = |number| self.milestones.iter().any(|held| held.number == number);
+        if milestone.is_none_or(held) {
+            Ok(())
+        } else {
+            Err(refusal(method, 422, "Validation Failed"))
+        }
+    }
+}
+
+impl MemoryHub {
+    /// Refuses every write of issues and milestones with `status`, until
+    /// `None`. Reads still answer.
+    pub(crate) fn refuse_issue_writes(&self, status: Option<u16>) {
+        self.held_issues().write_refusal = status;
+    }
+
+    /// From now on Hulahoop's login says it may not write issues. A write that
+    /// is sent anyway still goes through.
+    pub(crate) fn deny_issue_writes(&self) {
+        self.held_issues().writes_denied = true;
+    }
+
+    pub(super) fn denies_issue_writes(&self) -> bool {
+        self.held_issues().writes_denied
+    }
+
+    /// The issue as the hub holds it.
+    pub(crate) fn issue(&self, number: i64) -> HubIssue {
+        let held = self.held_issues();
+        held.issues.get(&number).expect("no such issue").clone()
+    }
+
+    /// Logs a write, and fails it while writes are refused.
+    pub(super) fn written(&self, method: &'static str) -> Result<()> {
+        self.log(method);
+        match self.held_issues().write_refusal {
+            Some(status) => Err(refusal(method, status, "Forbidden")),
+            None => Ok(()),
+        }
+    }
+
+    pub(super) fn create_issue(&self, new: &NewIssue<'_>) -> Result<HubIssue> {
+        self.written("create_issue")?;
+        // Issues and pull requests share their numbers, as on GitHub.
+        let last_pull = self.last_pull();
+        let mut held = self.held_issues();
+        held.check_milestone("create_issue", new.milestone)?;
+        let last_issue = held.issues.keys().copied().max().unwrap_or_default();
+        let number = last_pull.max(last_issue) + 1;
+        let now = held.stamp();
+        let issue = HubIssue {
+            number,
+            title: new.title.into(),
+            body: text(new.body),
+            url: format!("memory://acme/widgets/issues/{number}"),
+            state: "open".into(),
+            author: user(BOT),
+            created_at: Some(now.clone()),
+            updated_at: Some(now),
+            milestone: new.milestone,
+        };
+        held.issues.insert(number, issue.clone());
+        Ok(issue)
+    }
+
+    pub(super) fn change_issue(&self, number: i64, change: &IssueChange<'_>) -> Result<HubIssue> {
+        self.written("change_issue")?;
+        let mut held = self.held_issues();
+        if !held.issues.contains_key(&number) {
+            return Err(refusal("change_issue", 404, "Not Found"));
+        }
+        held.check_milestone("change_issue", change.milestone.flatten())?;
+        held.change(number, |issue| {
+            if let Some(title) = change.title {
+                issue.title = title.into();
+            }
+            if let Some(body) = change.body {
+                issue.body = text(body);
+            }
+            if let Some(milestone) = change.milestone {
+                issue.milestone = milestone;
+            }
+        });
+        Ok(held.issues[&number].clone())
+    }
+}
+
+/// An issue's text as a hub answers it: `None` when it holds only blanks.
+fn text(body: &str) -> Option<String> {
+    (!body.trim().is_empty()).then(|| body.to_string())
+}

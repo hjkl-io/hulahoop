@@ -17,9 +17,9 @@ mod issues;
 mod registry;
 mod types;
 
-pub use asks::{NewLineComment, NewReview, TokenUse};
+pub use asks::{IssueChange, NewIssue, NewLineComment, NewReview, TokenUse};
 pub use error::HubError;
-pub use issues::{HubIssue, HubIssueComment, HubIssues};
+pub use issues::{HubIssue, HubIssueComment, HubIssues, HubMilestone};
 pub use registry::Hubs;
 pub use types::{
     CiRun, ConflictCheck, FailedRun, HubAccount, HubCheck, HubChecks, HubCi, HubFile,
@@ -27,8 +27,8 @@ pub use types::{
 };
 
 /// One hub, reached with one token. What only some hubs can do is a trait of
-/// its own, answered as an `Option`. Milestones, and writing and closing an
-/// issue, arrive on [`HubIssues`].
+/// its own, answered as an `Option`. Closing an issue, and commenting on one,
+/// arrive on [`HubIssues`].
 #[async_trait]
 pub trait Hub: Send + Sync {
     /// Who the token belongs to.
@@ -114,7 +114,8 @@ pub trait Hub: Send + Sync {
     fn check_details(&self) -> Option<&dyn CheckDetails> {
         None
     }
-    /// A repository's issues and their comments, when the hub has them.
+    /// A repository's issues, their comments and its milestones, when the hub
+    /// has them.
     fn issues(&self) -> Option<&dyn HubIssues> {
         None
     }
@@ -170,6 +171,11 @@ pub trait HubLogin: Send + Sync {
     fn job_grant(&self) -> Result<String>;
     /// The account the login's own pull requests are authored by, when known.
     fn bot_login(&self) -> Option<String>;
+    /// Whether the login may write the repository's issues and milestones. A
+    /// hub that cannot tell answers yes, and a refused write says otherwise.
+    async fn may_write_issues(&self, _owner: &str, _name: &str) -> Result<bool> {
+        Ok(true)
+    }
 }
 
 /// An HTTP client with deadlines. A GitHub call that hangs would otherwise hold a

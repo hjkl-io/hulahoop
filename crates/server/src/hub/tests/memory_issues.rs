@@ -1,29 +1,39 @@
-//! The memory hub's issues and their comments. They have a clock of their own
+//! The memory hub's issues and their comments: how they are kept and read, and
+//! what a test does to them. They have a clock of their own
 //! that never repeats, so "changed at or after" has one answer in a test.
 
 use super::memory::{refusal, MemoryHub, BOT};
-use crate::hub::{HubError, HubIssue, HubIssueComment, HubIssues, HubUser};
+use crate::hub::{
+    HubError, HubIssue, HubIssueComment, HubIssues, HubMilestone, HubUser, IssueChange, NewIssue,
+};
 use anyhow::{Error, Result};
 use async_trait::async_trait;
 use chrono::{DateTime, FixedOffset, SecondsFormat, TimeDelta, Utc};
 use std::collections::BTreeMap;
 use std::sync::MutexGuard;
 
-/// The issues of the memory hub, their comments, and the last moment stamped.
+/// The issues of the memory hub, their comments, its milestones, and the last
+/// moment stamped.
 #[derive(Default)]
 pub(super) struct Issues {
-    issues: BTreeMap<i64, HubIssue>,
+    pub(super) issues: BTreeMap<i64, HubIssue>,
     comments: Vec<HubIssueComment>,
+    /// In number order.
+    pub(super) milestones: Vec<HubMilestone>,
     last: Option<DateTime<Utc>>,
     /// Why every read is refused, while it is.
     refusal: Option<HubError>,
     /// The hub answers that it has no issues at all.
     hidden: bool,
+    /// The status every write is refused with, while it is.
+    pub(super) write_refusal: Option<u16>,
+    /// Hulahoop's login says it may not write issues.
+    pub(super) writes_denied: bool,
 }
 
 impl Issues {
     /// A moment strictly later than every one before it.
-    fn stamp(&mut self) -> String {
+    pub(super) fn stamp(&mut self) -> String {
         let now = Utc::now();
         let next = self
             .last
@@ -33,7 +43,7 @@ impl Issues {
     }
 
     /// Changes an issue, moves its `updated_at` and answers that moment.
-    fn change(&mut self, number: i64, change: impl FnOnce(&mut HubIssue)) -> String {
+    pub(super) fn change(&mut self, number: i64, change: impl FnOnce(&mut HubIssue)) -> String {
         let now = self.stamp();
         let issue = self.issues.get_mut(&number).expect("no such issue");
         change(issue);
@@ -70,6 +80,7 @@ impl MemoryHub {
             author: user(author),
             created_at: Some(now.clone()),
             updated_at: Some(now),
+            milestone: None,
         };
         held.issues.insert(number, issue);
     }
@@ -125,7 +136,8 @@ impl MemoryHub {
         held.say(number, body, author, now)
     }
 
-    /// Refuses every read of issues and comments with `status`, until `None`.
+    /// Refuses every read of issues, comments and milestones with `status`,
+    /// until `None`.
     pub(crate) fn refuse_issues(&self, status: Option<u16>) {
         self.held_issues().refusal = status.map(|status| HubError {
             status: Some(status),
@@ -134,8 +146,8 @@ impl MemoryHub {
         });
     }
 
-    /// Refuses every read of issues and comments for a rate limit that lifts
-    /// at `until`.
+    /// Refuses every read of issues, comments and milestones for a rate limit
+    /// that lifts at `until`.
     pub(crate) fn limit_issues(&self, until: DateTime<Utc>) {
         self.held_issues().refusal = Some(HubError {
             status: Some(403),
@@ -154,7 +166,7 @@ impl MemoryHub {
     }
 
     /// Logs a read, and fails it while reads are refused.
-    fn asked(&self, method: &'static str) -> Result<()> {
+    pub(super) fn asked(&self, method: &'static str) -> Result<()> {
         self.log(method);
         match self.held_issues().refusal.clone() {
             Some(refused) => Err(Error::new(refused)),
@@ -168,7 +180,7 @@ impl MemoryHub {
         self.held_issues().stamp()
     }
 
-    fn held_issues(&self) -> MutexGuard<'_, Issues> {
+    pub(super) fn held_issues(&self) -> MutexGuard<'_, Issues> {
         self.1.lock().unwrap()
     }
 }
@@ -195,9 +207,41 @@ impl HubIssues for MemoryHub {
             comment.updated_at.as_deref()
         }))
     }
+
+    async fn create_issue(&self, _: &str, _: &str, issue: &NewIssue<'_>) -> Result<HubIssue> {
+        MemoryHub::create_issue(self, issue)
+    }
+
+    async fn change_issue(
+        &self,
+        _: &str,
+        _: &str,
+        number: i64,
+        change: &IssueChange<'_>,
+    ) -> Result<HubIssue> {
+        MemoryHub::change_issue(self, number, change)
+    }
+
+    async fn milestones(&self, _: &str, _: &str) -> Result<Vec<HubMilestone>> {
+        MemoryHub::milestones(self)
+    }
+
+    async fn create_milestone(&self, _: &str, _: &str, title: &str) -> Result<HubMilestone> {
+        MemoryHub::create_milestone(self, title)
+    }
+
+    async fn rename_milestone(
+        &self,
+        _: &str,
+        _: &str,
+        number: i64,
+        title: &str,
+    ) -> Result<HubMilestone> {
+        MemoryHub::rename_milestone(self, number, title)
+    }
 }
 
-fn user(login: &str) -> HubUser {
+pub(super) fn user(login: &str) -> HubUser {
     HubUser {
         login: login.into(),
         avatar_url: None,

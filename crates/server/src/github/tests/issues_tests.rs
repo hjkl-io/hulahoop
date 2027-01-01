@@ -1,9 +1,9 @@
 //! A repository's issues and their comments, asked for through `dyn Hub`
 //! against a fake GitHub that records each request's path and query.
 
-use super::read::issue_of;
+use super::read::{issue_of, milestone_of};
 use super::Github;
-use crate::hub::{Hub, HubError, HubIssue, HubIssueComment, HubIssues, HubUser};
+use crate::hub::{Hub, HubError, HubIssue, HubIssueComment, HubIssues, HubMilestone, HubUser};
 use axum::extract::{Query, State};
 use axum::http::{StatusCode, Uri};
 use axum::routing::get;
@@ -28,6 +28,7 @@ fn listing() -> Value {
             "url": "https://api.github.com/repos/acme/widgets/issues/3",
             "state": "open",
             "user": {"login": "ada", "type": "User", "avatar_url": "https://avatars/ada"},
+            "milestone": {"number": 2, "title": "Beta", "state": "open"},
             "created_at": "2026-01-01T08:00:00Z",
             "updated_at": "2026-01-02T08:00:00Z"
         },
@@ -48,6 +49,7 @@ fn listing() -> Value {
             "html_url": "https://github.com/acme/widgets/issues/5",
             "state": "closed",
             "user": {"login": "gears[bot]", "type": "Bot"},
+            "milestone": null,
             "created_at": "2025-12-01T08:00:00Z",
             "updated_at": "2026-01-03T08:00:00Z"
         }
@@ -154,6 +156,7 @@ async fn issues_since_answers_the_issues_and_never_a_pull_request() {
             },
             created_at: Some("2026-01-01T08:00:00Z".into()),
             updated_at: Some("2026-01-02T08:00:00Z".into()),
+            milestone: Some(2),
         },
         HubIssue {
             number: 5,
@@ -168,6 +171,7 @@ async fn issues_since_answers_the_issues_and_never_a_pull_request() {
             },
             created_at: Some("2025-12-01T08:00:00Z".into()),
             updated_at: Some("2026-01-03T08:00:00Z".into()),
+            milestone: None,
         },
     ];
     assert_eq!(found, expected);
@@ -259,9 +263,21 @@ fn an_issue_with_nothing_in_it_reads_as_defaults() {
         },
         created_at: None,
         updated_at: None,
+        milestone: None,
     };
     assert_eq!(issue_of(&json!({})), nothing);
     assert_eq!(issue_of(&json!({"body": " \n "})), nothing);
+}
+
+#[test]
+fn a_milestone_with_nothing_in_it_reads_as_defaults() {
+    let nothing = HubMilestone {
+        number: 0,
+        title: String::new(),
+        url: String::new(),
+        state: String::new(),
+    };
+    assert_eq!(milestone_of(&json!({})), nothing);
 }
 
 #[test]

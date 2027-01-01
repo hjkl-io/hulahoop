@@ -52,12 +52,13 @@ impl HubKind for MemoryKind {
     }
 
     async fn login(&self, _engine: &Engine) -> Result<Option<Arc<dyn HubLogin>>> {
-        Ok(Some(Arc::new(MemoryLogin)))
+        Ok(Some(Arc::new(MemoryLogin(self.0.clone()))))
     }
 }
 
-/// Hulahoop's login on the hub: a fixed account, grant and token.
-struct MemoryLogin;
+/// Hulahoop's login on the hub: a fixed account, grant and token. Whether it
+/// may write issues is the hub's to say.
+struct MemoryLogin(Arc<MemoryHub>);
 
 #[async_trait]
 impl HubLogin for MemoryLogin {
@@ -75,6 +76,11 @@ impl HubLogin for MemoryLogin {
 
     fn bot_login(&self) -> Option<String> {
         Some(BOT.to_string())
+    }
+
+    async fn may_write_issues(&self, _: &str, _: &str) -> Result<bool> {
+        self.0.log("may_write_issues");
+        Ok(!self.0.denies_issue_writes())
     }
 }
 
@@ -214,6 +220,11 @@ impl MemoryHub {
     /// Every merge: the pull request, the way and the head it was pinned to.
     pub(crate) fn merges(&self) -> Vec<(i64, MergeHow, String)> {
         self.state().merges.clone()
+    }
+
+    /// The highest number a pull request has, 0 when there is none.
+    pub(super) fn last_pull(&self) -> i64 {
+        self.state().pulls.keys().copied().max().unwrap_or_default()
     }
 
     fn state(&self) -> MutexGuard<'_, State> {

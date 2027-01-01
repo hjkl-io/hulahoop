@@ -33,6 +33,7 @@ one.
 | Checks | `Hub::checks`; `Hub::failed_ci_runs`, `ci_run` and `rerun_failed` to run failed ones again | no |
 | Notes a check left on lines | `CheckDetails::check_notes`, offered through `Hub::check_details` | yes |
 | Issues and their comments | `HubIssues::issues_since`, `issue_comments_since`, offered through `Hub::issues`. Both answer what changed at or after a moment, least recently changed first; a pull request is never answered as an issue | yes |
+| Write issues and milestones | `HubIssues::create_issue`, `change_issue`, `milestones`, `create_milestone`, `rename_milestone`; `HubLogin::may_write_issues` says beforehand whether the login may. Nothing calls them yet | yes |
 | Merge | `Hub::merge`, `update_branch`, `delete_branch` | no |
 | Learn about changes | No hub method. The server polls: `pull_sync_loop` in `crates/server/src/pulls/sync.rs` reads every linked repository each `SYNC_INTERVAL`, and `issue_sync_loop` in `crates/server/src/issue_sync/poll.rs` reads the issues and comments of every repository set to Inbound, every 120 seconds and when the setting changes to Inbound, with Hulahoop's own login | |
 
@@ -40,7 +41,10 @@ Three calls carry a rule the server relies on. `merge` and `update_branch` must
 refuse when the branch is no longer at the `head` they are given, and
 `delete_branch` counts a branch that is already gone as deleted.
 
-Milestones, and writing and closing an issue, are not here yet. They arrive on
+Two calls on milestones carry one too: `create_milestone` and `rename_milestone`
+must refuse a title another milestone holds.
+
+Closing an issue and commenting on one are not here yet. They arrive on
 `HubIssues`.
 
 ## The words a hub maps its own onto

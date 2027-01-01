@@ -15,7 +15,7 @@ mod issues;
 pub(crate) use checks::ci_state;
 pub(super) use checks::{checks_of, note_of};
 pub(super) use comments::{line_comment_of, rest_comments, thread_comments};
-pub(super) use issues::{issue_comment_of, issue_of};
+pub(super) use issues::{issue_comment_of, issue_of, milestone_of};
 
 /// A pull request as GitHub sent it, in a listing or read alone. Never fails:
 /// a missing field reads as its default, a missing number as 0.
@@ -91,7 +91,8 @@ pub(super) fn account_of(user: &Value) -> HubAccount {
     }
 }
 
-/// Whether GitHub's answer names the number of a pull request or an issue.
+/// Whether GitHub's answer names the number of a pull request, an issue or a
+/// milestone.
 pub(super) fn has_number(entry: &Value) -> bool {
     entry["number"].as_i64().is_some()
 }

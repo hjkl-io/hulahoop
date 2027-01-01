@@ -1,9 +1,10 @@
 //! GitHub as a kind of hub: its name, its remotes, its client, and the stored
 //! App as Hulahoop's own login there.
 
+use super::releases::installation_grants_at;
 use super::{
-    agent_token_at, can_sign, installation_token_at, list_repositories, mint_token, split_remote,
-    Github, StoredApp, TokenScope, PROVIDER,
+    agent_token_at, can_sign, installation_token_at, level_rank, list_repositories, mint_token,
+    split_remote, Github, StoredApp, TokenScope, PROVIDER,
 };
 use crate::connectors::KIND_GITHUB_APP;
 use crate::engine::Engine;
@@ -76,5 +77,13 @@ impl HubLogin for GithubApp {
 
     fn bot_login(&self) -> Option<String> {
         self.app.slug.as_ref().map(|slug| format!("{slug}[bot]"))
+    }
+
+    async fn may_write_issues(&self, owner: &str, name: &str) -> Result<bool> {
+        let jwt = self.job_grant()?;
+        let grants = installation_grants_at(&http_client(), &self.api, &jwt, owner, name).await?;
+        Ok(grants.is_some_and(|grants| {
+            level_rank(grants["issues"].as_str().unwrap_or_default()) >= level_rank("write")
+        }))
     }
 }
