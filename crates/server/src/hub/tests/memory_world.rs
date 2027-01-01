@@ -64,7 +64,7 @@ pub(crate) async fn memory_world() -> MemoryWorld {
     let hub = Arc::new(MemoryHub::default());
     let github = Shared::default();
     let mut engine = Engine::new(db);
-    engine.hubs.add(Arc::new(MemoryKind(hub.clone())));
+    engine.hubs.add(Arc::new(MemoryKind(hub.clone(), MEMORY)));
     engine.github_api = fake_github(github.clone()).await;
     engine.set_workflow(workspace, DOC).await.unwrap();
     store_token(&engine).await;

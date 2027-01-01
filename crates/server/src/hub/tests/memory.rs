@@ -31,14 +31,15 @@ pub(crate) const MERGE: &str = "feedfacecafe0123456789";
 /// The calls this hub does not answer.
 pub(crate) const REFUSED: [&str; 4] = ["update_branch", "failed_ci_runs", "ci_run", "rerun_failed"];
 
-/// The kind `memory`: remotes read `memory://owner/name`. Every client it
-/// hands out is the same hub.
-pub(crate) struct MemoryKind(pub(crate) Arc<MemoryHub>);
+/// The memory hub as a kind, under the name it is known by: remotes read
+/// `memory://owner/name`. Every client it hands out is the same hub, so
+/// repositories that must not share issues need a kind each.
+pub(crate) struct MemoryKind(pub(crate) Arc<MemoryHub>, pub(crate) &'static str);
 
 #[async_trait]
 impl HubKind for MemoryKind {
     fn name(&self) -> &'static str {
-        MEMORY
+        self.1
     }
 
     fn split_remote(&self, remote: &str) -> Option<(String, String)> {

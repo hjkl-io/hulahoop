@@ -108,6 +108,7 @@ impl World {
             state: "open",
             text_seen: "aa01",
             hub_updated_at: None,
+            milestone_number: None,
         };
         HubIssueService::link_in(&self.engine.db.orm, link)
             .await

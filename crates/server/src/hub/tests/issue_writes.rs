@@ -1,7 +1,7 @@
 //! What a caller that writes issues and milestones can lean on, shown on the
 //! memory hub: a write is read back, and a refused one changes nothing.
 
-use super::memory::{MemoryHub, MemoryKind, BOT};
+use super::memory::{MemoryHub, MemoryKind, BOT, MEMORY};
 use crate::db::Db;
 use crate::engine::Engine;
 use crate::hub::{
@@ -228,7 +228,7 @@ async fn the_login_says_whether_it_may_write_issues() {
     let db = TestDb::bare("issue-writes").await;
     let engine = Engine::new(Db::open(&db.data_dir).await.unwrap());
     let hub = Arc::new(MemoryHub::default());
-    let login = MemoryKind(hub.clone()).login(&engine).await;
+    let login = MemoryKind(hub.clone(), MEMORY).login(&engine).await;
     let login = login.unwrap().expect("the memory hub has a login");
     assert!(login.may_write_issues("acme", "widgets").await.unwrap());
     hub.deny_issue_writes();

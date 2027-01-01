@@ -41,6 +41,12 @@ impl MemoryHub {
         self.held_issues().refused_titles.push(title.into());
     }
 
+    /// Somebody edits the issue the next `change_issue` is for, after the
+    /// server read it and just before the change is taken.
+    pub(crate) fn interrupt_next_change(&self, edit: impl FnOnce(&mut HubIssue) + Send + 'static) {
+        self.held_issues().interruption = Some(Box::new(edit));
+    }
+
     /// From now on Hulahoop's login says it may not write issues. A write that
     /// is sent anyway still goes through.
     pub(crate) fn deny_issue_writes(&self) {
@@ -96,6 +102,9 @@ impl MemoryHub {
         let mut held = self.held_issues();
         if !held.issues.contains_key(&number) {
             return Err(refusal("change_issue", 404, "Not Found"));
+        }
+        if let Some(edit) = held.interruption.take() {
+            held.change(number, edit);
         }
         held.check_title("change_issue", change.title)?;
         held.check_milestone("change_issue", change.milestone.flatten())?;

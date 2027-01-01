@@ -33,6 +33,7 @@ async fn a_login_that_may_not_write_sends_nothing_and_still_reads() {
 async fn a_refused_write_is_worded_the_same_and_ends_the_pass() {
     for status in [401, 403] {
         let w = two_way_world().await;
+        w.hub().file_milestone("Beta");
         w.planned_task("First", "").await;
         w.planned_task("Second", "").await;
         w.hub().refuse_issue_writes(Some(status));
@@ -50,6 +51,7 @@ async fn a_refused_write_is_worded_the_same_and_ends_the_pass() {
 #[tokio::test]
 async fn a_repository_the_hub_cannot_find_ends_the_pass_in_the_hubs_words() {
     let w = two_way_world().await;
+    w.hub().file_milestone("Beta");
     let first = w.planned_task("First", "").await;
     w.planned_task("Second", "").await;
     w.hub().refuse_issue_writes(Some(404));

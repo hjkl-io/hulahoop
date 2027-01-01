@@ -12,6 +12,9 @@ use chrono::{DateTime, FixedOffset, SecondsFormat, TimeDelta, Utc};
 use std::collections::BTreeMap;
 use std::sync::MutexGuard;
 
+/// What somebody does to an issue.
+type IssueEdit = Box<dyn FnOnce(&mut HubIssue) + Send>;
+
 /// The issues of the memory hub, their comments, its milestones, and the last
 /// moment stamped.
 #[derive(Default)]
@@ -20,6 +23,8 @@ pub(super) struct Issues {
     comments: Vec<HubIssueComment>,
     /// In number order.
     pub(super) milestones: Vec<HubMilestone>,
+    /// The number given last. One of a deleted milestone is not given again.
+    pub(super) last_milestone: i64,
     last: Option<DateTime<Utc>>,
     /// Why every read is refused, while it is.
     refusal: Option<HubError>,
@@ -29,6 +34,10 @@ pub(super) struct Issues {
     pub(super) write_refusal: Option<u16>,
     /// The titles a write is refused for.
     pub(super) refused_titles: Vec<String>,
+    /// The titles a milestone is refused for.
+    pub(super) refused_milestones: Vec<String>,
+    /// What somebody does to an issue just before its next change is taken.
+    pub(super) interruption: Option<IssueEdit>,
     /// Hulahoop's login says it may not write issues.
     pub(super) writes_denied: bool,
 }
@@ -99,6 +108,12 @@ impl MemoryHub {
     pub(crate) fn close_issue(&self, number: i64) {
         self.held_issues()
             .change(number, |issue| issue.state = "closed".into());
+    }
+
+    /// Puts an issue in a milestone, or takes it out of the one it is in.
+    pub(crate) fn place_issue(&self, number: i64, milestone: Option<i64>) {
+        self.held_issues()
+            .change(number, |issue| issue.milestone = milestone);
     }
 
     /// Opens a closed issue again.

@@ -1,6 +1,9 @@
 mod adoption;
 mod comments;
 mod filing;
+mod milestone_changes;
+mod milestone_world;
+mod milestones;
 mod mode;
 mod outside;
 mod owned_text;

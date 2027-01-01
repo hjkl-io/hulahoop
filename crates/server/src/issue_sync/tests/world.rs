@@ -13,6 +13,7 @@ use crate::services::{
     RepoService, RunService,
 };
 use crate::tasks::NewIssue;
+use tokio::sync::OnceCell;
 use uuid::Uuid;
 
 /// Who files issues without being anybody in the workspace.
@@ -22,6 +23,8 @@ pub(super) struct SyncWorld {
     /// It has a task of its own, which is no hub issue.
     pub(super) base: MemoryWorld,
     pub(super) workspace: Uuid,
+    /// The milestone `Beta`, once a test asked for it.
+    beta: OnceCell<Uuid>,
 }
 
 /// The world with the repository's sync on Inbound.
@@ -42,7 +45,11 @@ pub(super) async fn two_way_world() -> SyncWorld {
 pub(super) async fn quiet_world() -> SyncWorld {
     let base = memory_world().await;
     let workspace = base.task().await.workspace_id;
-    SyncWorld { base, workspace }
+    SyncWorld {
+        base,
+        workspace,
+        beta: OnceCell::new(),
+    }
 }
 
 impl SyncWorld {
@@ -64,10 +71,15 @@ impl SyncWorld {
             .unwrap();
     }
 
-    /// A new milestone of the workspace.
+    /// The workspace's milestone `Beta`, the same one every time.
     pub(super) async fn milestone(&self) -> Uuid {
+        *self.beta.get_or_init(|| self.milestone_named("Beta")).await
+    }
+
+    /// Another milestone of the workspace. Titles are not unique.
+    pub(super) async fn milestone_named(&self, title: &str) -> Uuid {
         MilestoneService::new(&self.base.engine.db)
-            .create(self.workspace, None, "Beta".into(), String::new(), None)
+            .create(self.workspace, None, title.into(), String::new(), None)
             .await
             .unwrap()
             .id
