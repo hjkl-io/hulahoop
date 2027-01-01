@@ -10,6 +10,9 @@ pub mod comments;
 pub mod connectors;
 pub mod costs;
 pub mod decisions;
+pub mod hub_issue_comments;
+pub mod hub_issue_syncs;
+pub mod hub_issues;
 pub mod invites;
 pub mod issue_links;
 pub mod issues;
@@ -42,7 +45,7 @@ pub mod task_proposals;
 #[cfg(test)]
 pub mod testing;
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;
 pub mod users;
 pub mod workflows;
 pub mod workspaces;
@@ -56,6 +59,9 @@ pub use comments::CommentService;
 pub use connectors::ConnectorService;
 pub use costs::CostService;
 pub use decisions::DecisionService;
+pub use hub_issue_comments::HubIssueCommentService;
+pub use hub_issue_syncs::HubIssueSyncService;
+pub use hub_issues::HubIssueService;
 pub use invites::InviteService;
 pub use issue_links::{IssueLinkService, SubStanding};
 pub use issues::IssueService;

@@ -5,6 +5,7 @@ use super::*;
 mod agent_activity;
 mod comment_resume;
 mod empty_repo;
+mod hub_issues;
 mod hub_schema;
 mod lumi_sources;
 mod releases;

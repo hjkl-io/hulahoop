@@ -446,7 +446,7 @@ of a run's index.
 | --- | --- | --- | --- |
 | `task` | string | no | the run's own task |
 
-Result: `{"id", "key", "title", "body", "status", "priority", "milestone": {"id", "title"} | null, "assignee": {"type", "id", "name"} | null, "project": {"id", "name"} | null, "repository": {"name", "chosen_by", "reason"} | null, "pull_request": {"number", "url"} | null, "plan": {"title", "author", "updated_at", "content"} | null, "merge_order": <int> | null, "siblings": [{"key", "title", "status", "repository", "merge_order", "pull_request": {"number", "url"} | null, "settled"}], "part_of": <key> | null, "sub_tasks": [{"id", "key", "title", "status"}], "comes_after": [<key>], "followed_by": [<key>], "lumi_question": {"id", "question", "asked_at"} | null}`.
+Result: `{"id", "key", "title", "body", "status", "priority", "milestone": {"id", "title"} | null, "assignee": {"type", "id", "name"} | null, "project": {"id", "name"} | null, "repository": {"name", "chosen_by", "reason"} | null, "pull_request": {"number", "url"} | null, "hub_issue": {"number", "url", "author", "created_by", "awaiting_acceptance"} | null, "plan": {"title", "author", "updated_at", "content"} | null, "merge_order": <int> | null, "siblings": [{"key", "title", "status", "repository", "merge_order", "pull_request": {"number", "url"} | null, "settled"}], "part_of": <key> | null, "sub_tasks": [{"id", "key", "title", "status"}], "comes_after": [<key>], "followed_by": [<key>], "lumi_question": {"id", "question", "asked_at"} | null}`.
 `merge_order` is the task's place in the merge order of its split, from 1, and
 `siblings` the other tasks of the split in that order; `null` and `[]` outside
 a split or when no `after` link joins two of its tasks. `settled` is true once
@@ -459,6 +459,10 @@ it Ready (`mark_task`), false while it is Unplanned; a task in any other
 status has no `ready` key.
 `lumi_question` is the question Lumi left open on the task with `ask_person`;
 null when none waits or the task is finished.
+`hub_issue` is the issue on the repository's hub that the task is, null for a
+task that is not one: `author` is the login of whoever filed it, `created_by`
+is `hub` or `hulahoop`, and `awaiting_acceptance` is true while an issue from
+outside waits for a person to accept it.
 
 ### `read_comments`
 
@@ -471,6 +475,8 @@ Result: `{"comments": [{"id", "author", "author_type", "body", "pinned", "create
 every comment on the task, oldest first, each body cut to 4096 bytes.
 `replies_to` is the id of the comment this one replies to (an agent's first
 words of a turn that comment started), null for any other comment.
+`author_type` is `human`, `agent`, `server` or `hub`; for `hub`, a comment
+written on the repository's hub, `author` is the writer's login there.
 
 ### `list_artifacts`
 
@@ -809,7 +815,7 @@ with a request for the id.
 | `set_time_zone` | **`time_zone`**, `workspace` | `{"time_zone", "routines": [{"name", "next_run"}]}`; below |
 | `plan_again` | **`task`** | `{"key", "run", "agent", "status"}`; runs the planning turn again on a parent, by the agent that proposed its split when it is still there. Refused for a task without sub-tasks, a finished one, one with a live run, or one with an open split |
 | `updates` | **`since`** (RFC 3339), `workspace` | below |
-| `update_task` | **`task`**, `title`, `body` (at least one) | `{"key", "title", "body"}`, read back. As editing the task panel: runs of whitespace in `title` become one space and a blank title is refused ("a task needs a title"); `body` is stored as given |
+| `update_task` | **`task`**, `title`, `body` (at least one) | `{"key", "title", "body"}`, read back. As editing the task panel: runs of whitespace in `title` become one space and a blank title is refused ("a task needs a title"); `body` is stored as given. Refused, with nothing changed, for a task a hub issue created: "`{key}`'s title and description come from GitHub issue #{n}. Edit them there." |
 | `set_milestone` | **`task`**, **`milestone`** (a milestone id, or `none` to clear) | `{"key", "milestone": {"id", "title"} \| null}`; a milestone of another workspace is refused |
 | `set_assignee` | **`task`**, **`assignee`** (an agent id, `me` or `none`) | `{"key", "assignee": {"type", "id", "name"} \| null}`; `me` is the app's local person, as in the app's picker, not necessarily the caller. An agent of another workspace, or anything that is not an agent id, is refused |
 | `abandon_task` | **`task`**, **`reason`** | `{"key", "status": "cancelled"}`; as the Abandon button: the trimmed reason is kept on the task and said in a comment from the caller, `Abandoned: <reason>`. A blank reason is refused ("say why the task is abandoned") |

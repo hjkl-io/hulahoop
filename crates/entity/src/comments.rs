@@ -42,6 +42,8 @@ pub enum Relation {
         on_delete = "SetNull"
     )]
     SelfRef1,
+    #[sea_orm(has_one = "super::hub_issue_comments::Entity")]
+    HubIssueComments,
     #[sea_orm(
         belongs_to = "super::issues::Entity",
         from = "Column::IssueId",
@@ -60,6 +62,12 @@ pub enum Relation {
         on_delete = "SetNull"
     )]
     Runs,
+}
+
+impl Related<super::hub_issue_comments::Entity> for Entity {
+    fn to() -> RelationDef {
+        Relation::HubIssueComments.def()
+    }
 }
 
 impl Related<super::issues::Entity> for Entity {

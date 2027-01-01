@@ -22,7 +22,7 @@ pub(super) static TOOLS: &[Tool] = &[
         name: "update_task",
         kind: Kind::Person,
         when: When::Always,
-        about: "Change a task's title, its description or both, as editing them in the task panel does.",
+        about: "Change a task's title, its description or both, as editing them in the task panel does. Refused for a task a GitHub issue created.",
         params: &[
             TASK,
             optional("title", Type::Text, "The new title; runs of spaces become one."),
@@ -141,6 +141,7 @@ async fn update_task(
     if title.as_deref() == Some("") {
         bail!("a task needs a title");
     }
+    engine.refuse_hub_owned_text(issue.id).await?;
     let issues = IssueService::new(&engine.db);
     if let Some(title) = &title {
         issues.set_text(issue.id, TextField::Title, title).await?;
