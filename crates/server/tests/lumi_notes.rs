@@ -25,6 +25,7 @@ use hulahoop_server::gql;
 use hulahoop_server::lumi::LUMI_PROMPT;
 use hulahoop_server::routines::routine::NewRoutine;
 use serde_json::{json, Map, Value};
+use std::collections::BTreeSet;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::time::Duration as StdDuration;
@@ -666,6 +667,53 @@ async fn the_connections_bar_decides_whether_a_note_is_given() {
     let payload = f.ask(f.owner, "cut 0.1.7").await;
     assert_eq!(payload["notes"]["chosen_by"], "decision_model");
     assert!(given(&payload).is_empty(), "0.95 is under 0.99: {payload}");
+}
+
+/// Contract: with more than eight yes-answers the model path gives eight, and
+/// `left_out.shared` is the number of yes-answers past eight.
+#[tokio::test]
+async fn the_model_gives_eight_of_its_yes_answers_and_counts_the_rest() {
+    let f = fixture().await;
+    for (word, other) in WORDS.iter().zip(OTHER).take(10) {
+        let title = format!("{other} deploy");
+        f.save(
+            f.member,
+            note("workspace", &title, &format!("{word} {other}.")),
+        )
+        .await;
+    }
+    f.save(
+        f.owner,
+        note("workspace", "Lunch is at noon", "Canteen on floor two."),
+    )
+    .await;
+    f.connect_model().await;
+    f.model_says_yes_to("deploy");
+    let payload = f.ask(f.owner, "cut 0.1.6").await;
+
+    let requests = f.note_requests();
+    assert_eq!(requests.len(), 1, "one request: {requests:?}");
+    let questions = requests[0].as_object().unwrap();
+    assert_eq!(questions.len(), 11, "every note is asked about");
+
+    let notes = &payload["notes"];
+    assert_eq!(notes["chosen_by"], "decision_model", "{notes}");
+    assert_eq!(notes["pick"]["error"], Value::Null, "{notes}");
+
+    let section = notes_section(&payload).expect("the prompt has a Notes section");
+    let shared = titles(&section, "shared");
+    assert_eq!(shared.len(), 8, "{section}");
+    let distinct: BTreeSet<&String> = shared.iter().collect();
+    assert_eq!(distinct.len(), 8, "no note is given twice: {shared:?}");
+    assert!(
+        shared.iter().all(|title| title.ends_with(" deploy")),
+        "only yes-answers are given: {shared:?}"
+    );
+    assert_eq!(given(&payload).len(), 8, "{notes}");
+
+    let left_out = json!({"about_you": 0, "shared": 2});
+    assert_eq!(section["left_out"], left_out, "{section}");
+    assert_eq!(notes["left_out"], left_out, "{notes}");
 }
 
 /// Done when 4, second half: with no model connected the search's notes are
