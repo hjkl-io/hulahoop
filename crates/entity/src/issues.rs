@@ -91,6 +91,10 @@ pub enum Relation {
     Comments,
     #[sea_orm(has_many = "super::decisions::Entity")]
     Decisions,
+    #[sea_orm(has_many = "super::hub_issue_comments::Entity")]
+    HubIssueComments,
+    #[sea_orm(has_one = "super::hub_issues::Entity")]
+    HubIssues,
     #[sea_orm(has_many = "super::issue_events::Entity")]
     IssueEvents,
     #[sea_orm(has_one = "super::issue_repo_choices::Entity")]
@@ -174,6 +178,18 @@ impl Related<super::comments::Entity> for Entity {
 impl Related<super::decisions::Entity> for Entity {
     fn to() -> RelationDef {
         Relation::Decisions.def()
+    }
+}
+
+impl Related<super::hub_issue_comments::Entity> for Entity {
+    fn to() -> RelationDef {
+        Relation::HubIssueComments.def()
+    }
+}
+
+impl Related<super::hub_issues::Entity> for Entity {
+    fn to() -> RelationDef {
+        Relation::HubIssues.def()
     }
 }
 

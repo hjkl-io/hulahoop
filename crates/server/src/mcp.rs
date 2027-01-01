@@ -16,6 +16,7 @@ mod comment_resume_tools;
 mod decision_tools;
 pub(crate) mod effects;
 mod folder_tools;
+mod hub_issue_tools;
 mod issue_sync_tools;
 mod link_tools;
 mod lumi_caller;

@@ -5,8 +5,9 @@ use super::change_tools::{assignee_json, milestone_json};
 use super::marker_tools::add_ready;
 use super::tools::{Args, VERDICTS};
 use super::{
-    ask_tools, branch_tools, checklist_tools, folder_tools, link_tools, proposal_tools,
-    pull_request_tools, release_tools, repository_tools, return_tools, room_tools, split_tools,
+    ask_tools, branch_tools, checklist_tools, folder_tools, hub_issue_tools, link_tools,
+    proposal_tools, pull_request_tools, release_tools, repository_tools, return_tools, room_tools,
+    split_tools,
 };
 use crate::api;
 use crate::engine::Engine;
@@ -295,6 +296,7 @@ pub(super) async fn task_json(engine: &Engine, issue: &Issue) -> Result<Value> {
         "project": project.map(|(id, name)| json!({ "id": id, "name": name })),
         "repository": repository,
         "pull_request": issue.pr_number.map(|number| json!({ "number": number, "url": issue.pr_url })),
+        "hub_issue": hub_issue_tools::hub_issue_json(engine, issue).await?,
         "plan": plan.map(|plan| json!({ "title": plan.title, "author": plan.author,
                                          "updated_at": plan.updated_at, "content": plan.content })),
         "merge_order": merge_order,

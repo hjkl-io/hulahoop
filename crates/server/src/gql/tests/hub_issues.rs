@@ -192,6 +192,8 @@ async fn a_list_of_tasks_reads_the_links_in_one_statement() {
         board.linked(number, "hub", false).await;
     }
     board.task(6).await;
+    // The change feed looks up each row written above, in the same table.
+    board.engine.db.changes.settled().await;
 
     let reads = LinkReads::default();
     subscriber::set_global_default(registry().with(reads.clone())).unwrap();

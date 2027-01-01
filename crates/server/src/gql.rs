@@ -12,6 +12,7 @@ use crate::engine::Engine;
 use crate::pulls::RunDiff;
 use crate::services::MemberService;
 use async_graphql::dataloader::DataLoader;
+use hub_issues::HubIssueLoader;
 use link_loader::LinkLoader;
 use mutation::{
     AgentMutations, ArtifactMutations, ConnectionMutations, CostMutations, PeopleMutations,
@@ -32,12 +33,14 @@ pub fn build_schema(engine: Arc<Engine>) -> HulahoopSchema {
     schema_builder(engine).finish()
 }
 
-/// The schema's data, loader and limits, before it is finished.
+/// The schema's data, loaders and limits, before it is finished.
 fn schema_builder(engine: Arc<Engine>) -> SchemaBuilder<Query, Mutation, SubscriptionRoot> {
     let links = DataLoader::new(LinkLoader::new(engine.clone()), tokio::spawn);
+    let hub_issues = DataLoader::new(HubIssueLoader::new(engine.clone()), tokio::spawn);
     Schema::build(Query::default(), Mutation::default(), SubscriptionRoot)
         .data(engine)
         .data(links)
+        .data(hub_issues)
         .limit_depth(12)
         .limit_complexity(2000)
 }
@@ -164,6 +167,7 @@ mod access;
 mod agent_activity;
 mod comment_resume;
 mod fields;
+mod hub_issues;
 mod link_loader;
 mod links;
 mod lumi;

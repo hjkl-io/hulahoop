@@ -1,7 +1,10 @@
 //! Issue sync: whether the issues on a repository's hub come in as tasks. An
 //! owner chooses it per repository; the choice is stored in `repos.issue_sync`.
+//! A task that is such an issue has a link to it (`services/hub_issues.rs`);
+//! when the hub created it, its title and description are edited there.
 
 mod mode;
+mod owned_text;
 mod setting;
 
 pub use mode::IssueSync;

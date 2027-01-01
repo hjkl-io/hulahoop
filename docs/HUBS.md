@@ -205,6 +205,7 @@ The server says GitHub in these on any hub:
 | "GitHub could not be asked about pull request …", "github reports … merged but names no revision", "Pull request … is still open on GitHub. …" | `finish.rs` |
 | "no GitHub app is connected" | `gql/repository.rs` |
 | "GitHub is not connected. Connect it in Connectors." | `issue_sync/setting.rs` |
+| "…'s title and description come from GitHub issue #…. Edit them there." | `issue_sync/owned_text.rs` |
 | "no usable GitHub app is stored. …" | `tenancy.rs` |
 | The descriptions of the project list and the pull request tools | `mcp/tools.rs`, `mcp/pull_action_tools.rs` |
 

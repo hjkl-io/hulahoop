@@ -95,7 +95,8 @@ impl Run {
 }
 #[ComplexObject]
 impl Comment {
-    /// Who wrote it: the agent's name, `Lumi`, or `you` for a person.
+    /// Who wrote it: the agent's name, `Lumi`, `you` for a person, or the
+    /// login of whoever wrote it on the hub.
     async fn author(&self, ctx: &Context<'_>) -> async_graphql::Result<String> {
         Ok(engine(ctx)
             .author_name(&self.author_type, self.author_id.as_deref())

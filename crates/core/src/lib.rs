@@ -379,6 +379,7 @@ string_enum!(AuthorType {
     Human => "human",
     Agent => "agent",
     Server => "server",
+    Hub => "hub",
 });
 
 string_enum!(Vcs {

@@ -472,6 +472,62 @@ reached `done`. The message carries only the kind, the item's id (the task id or
 address that issued it; another address registers again) and `push_paused_until`
 (RFC 3339; while it is in the future nothing is sent, after the relay's `429`).
 
+## Tasks from a hub's issues
+
+Three tables tie tasks to the issues on a repository's hub
+([HUBS.md](HUBS.md)). Nothing fills them yet: the poll that will is not built.
+A row goes with its task, comment or repository through the foreign keys'
+cascades, so unlinking a repository forgets its links and its tasks are then
+edited like any other.
+
+`hub_issues` says which task is which issue, one row per linked task. The poll
+writes it with the task and updates `state`, `text_seen` and `hub_updated_at`;
+a person's acceptance writes `accepted_at` and `accepted_by`. `(repo_id, number)`
+is unique: one issue is one task.
+
+| column | what it holds |
+| --- | --- |
+| `issue_id` | the task; the primary key |
+| `repo_id`, `number`, `url` | the repository, and the issue's number and page on its hub |
+| `created_by` | the side that created it: `hub` or `hulahoop` |
+| `author_login` | the login of whoever filed it |
+| `outside` | 1 when its author is not one of the repository's own people |
+| `accepted_at`, `accepted_by` | when a person accepted an outside issue, and who. `accepted_by` has no foreign key: removing the person does not undo it |
+| `state` | `open` or `closed`, as last seen |
+| `text_seen` | SHA-256 hex of the title, a newline and the description as last imported, which tells a change on the hub from a tick written here |
+| `hub_updated_at` | when the hub last changed it, in the hub's words |
+| `created_at` | when the link was written |
+
+The title and description of a task with `created_by = hub` are the hub's: a
+person's or Lumi's edit of them is refused (`issue_sync/owned_text.rs`). A
+checklist tick still writes into the description.
+
+`hub_issue_comments` says which comment is which hub comment. The poll writes a
+row with the comment, and never changes it. `(repo_id, hub_ref)` is unique.
+
+| column | what it holds |
+| --- | --- |
+| `comment_id` | the comment; the primary key |
+| `issue_id`, `repo_id` | its task and the repository |
+| `hub_ref` | the hub's id of the comment, such as `github-812` |
+| `created_by`, `author_login`, `outside` | as in `hub_issues`, for the comment |
+| `created_at` | when the row was written |
+
+A comment written on the hub has `comments.author_type = hub` and the writer's
+login in `comments.author_id`.
+
+`hub_issue_syncs` holds one row per repository whose sync was ever turned on.
+The poll writes it, and only when a value changes, so a quiet poll announces
+nothing in the change feed.
+
+| column | what it holds |
+| --- | --- |
+| `repo_id` | the repository; the primary key |
+| `started_at` | when the sync first began; turning it on again keeps it |
+| `issues_seen_until`, `comments_seen_until` | how far the poll has read, in the hub's time; null before the first read |
+| `problem` | what stops the sync; null while it works |
+| `synced_at` | when a poll last moved one of the two cursors |
+
 ## Id columns
 
 Every id is a 16-byte value, as sqlx's `Uuid` writes it, and every column that
@@ -487,7 +543,7 @@ Columns named like an id that hold something else, and stay as declared:
 
 | column | what it holds |
 | --- | --- |
-| `comments.author_id` | an id or a name such as `lumi`, written as text |
+| `comments.author_id` | an id, a name such as `lumi` or a hub login, written as text |
 | `issues.assignee_id` | the assignee, written as text |
 | `runs.runner_id`, `runs.connector_id`, `cost_plans.connector_id` | runner and connector names |
 | `releases.github_release_id` | GitHub's number for the release |

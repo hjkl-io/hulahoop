@@ -150,6 +150,10 @@ impl TaskMutations {
     ) -> async_graphql::Result<Issue> {
         let engine = engine(ctx);
         let issue = access::task(ctx, id).await?;
+        // Asked before anything is written, so a refused call changes nothing.
+        if title.is_some() || body.is_some() {
+            engine.refuse_hub_owned_text(id).await?;
+        }
         if let MaybeUndefined::Value(project) = project_id {
             access::project(ctx, project).await?;
         }

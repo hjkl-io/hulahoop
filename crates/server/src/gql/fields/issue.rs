@@ -2,13 +2,14 @@
 
 use crate::effort::Effort;
 use crate::engine::{SendOnOffer, StoppedTurn};
+use crate::gql::hub_issues::HubIssueRef;
 use crate::gql::lumi::LumiAction;
 use crate::gql::proposals::ProposalOrigin;
 use crate::gql::splits::SplitCard;
 use crate::gql::stuck::StuckReason;
 use crate::gql::{
-    comment_resume, engine, links, lumi, lumi_questions, proposals, pull_upkeep, send_on, splits,
-    stuck, turn_readings,
+    comment_resume, engine, hub_issues, links, lumi, lumi_questions, proposals, pull_upkeep,
+    send_on, splits, stuck, turn_readings,
 };
 use crate::model::*;
 use crate::pulls::PullRequest;
@@ -39,6 +40,11 @@ impl Issue {
     /// The task's pull request as last synced; none when it has none.
     async fn pull_request(&self, ctx: &Context<'_>) -> async_graphql::Result<Option<PullRequest>> {
         pull_upkeep::of_task(ctx, self).await
+    }
+
+    /// The hub issue this task is; none for a task that is not one.
+    async fn hub_issue(&self, ctx: &Context<'_>) -> async_graphql::Result<Option<HubIssueRef>> {
+        hub_issues::of_task(ctx, self.id).await
     }
 
     /// Who chose the repository and why, when an agent chose it.

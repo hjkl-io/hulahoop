@@ -55,6 +55,12 @@ pub enum Relation {
     AgentPreflight,
     #[sea_orm(has_many = "super::checkouts::Entity")]
     Checkouts,
+    #[sea_orm(has_many = "super::hub_issue_comments::Entity")]
+    HubIssueComments,
+    #[sea_orm(has_one = "super::hub_issue_syncs::Entity")]
+    HubIssueSyncs,
+    #[sea_orm(has_many = "super::hub_issues::Entity")]
+    HubIssues,
     #[sea_orm(has_many = "super::issue_repo_choices::Entity")]
     IssueRepoChoices,
     #[sea_orm(
@@ -102,6 +108,24 @@ impl Related<super::agent_preflight::Entity> for Entity {
 impl Related<super::checkouts::Entity> for Entity {
     fn to() -> RelationDef {
         Relation::Checkouts.def()
+    }
+}
+
+impl Related<super::hub_issue_comments::Entity> for Entity {
+    fn to() -> RelationDef {
+        Relation::HubIssueComments.def()
+    }
+}
+
+impl Related<super::hub_issue_syncs::Entity> for Entity {
+    fn to() -> RelationDef {
+        Relation::HubIssueSyncs.def()
+    }
+}
+
+impl Related<super::hub_issues::Entity> for Entity {
+    fn to() -> RelationDef {
+        Relation::HubIssues.def()
     }
 }
 

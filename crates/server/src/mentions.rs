@@ -123,6 +123,10 @@ impl Engine {
         if author_type == AuthorType::Human.as_str() {
             return self.person_name(author_id).await;
         }
+        // Before Lumi's name is looked for: a hub login can be `lumi`.
+        if author_type == AuthorType::Hub.as_str() {
+            return Ok(author_id.unwrap_or(author_type).to_string());
+        }
         if author_id == Some("lumi") {
             return Ok("Lumi".into());
         }
