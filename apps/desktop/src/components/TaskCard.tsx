@@ -45,6 +45,11 @@ export function TaskMeta({ issue, withKey = true, onSubTasks }: { issue: IssueSu
       {withKey ? <span className="task-key">{issue.key}</span> : null}
       {issue.status === "cancelled" ? <span className="task-cancelled">Cancelled</span> : null}
       {issue.prNumber ? <span className="task-pr" title={`Pull request #${issue.prNumber}`}>· PR #{issue.prNumber}</span> : null}
+      {issue.hubIssue ? (
+        <span className="task-issue" title={`GitHub issue #${issue.hubIssue.number}`}>
+          <Icon name="issue" size={11} />#{issue.hubIssue.number}
+        </span>
+      ) : null}
       <MergeOrder issue={issue} />
       {onSubTasks ? <SubTaskMarker issue={issue} onOpen={onSubTasks} /> : null}
       {issue.fileCount ? (

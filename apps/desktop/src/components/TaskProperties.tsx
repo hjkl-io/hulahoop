@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { gql, moveIssue, type updateIssue, type Agent, type Issue, type Milestone, type Project } from "../api";
+import HubIssueProperty from "./HubIssueProperty";
 import PriorityField from "./PriorityField";
 import ReleasedIn from "./ReleasedIn";
 import Select, { type SelectOption } from "./Select";
@@ -12,7 +13,7 @@ import { parentMoved } from "../subTaskPanel";
 import { requestRelease } from "../releaseOpen";
 import { useIssueRelease } from "../useReleases";
 
-/** The task's properties: status, priority, assignee, due date, project, milestone, pull request, release, run and turn. */
+/** The task's properties: status, priority, assignee, due date, project, milestone, pull request, GitHub issue, release, run and turn. */
 export default function Properties({
   issue,
   agents,
@@ -145,6 +146,7 @@ export default function Properties({
         )}
         <TaskPullRequest pullRequest={issue.pullRequest} onDone={(said) => void run("pull request", async () => undefined, said)} />
       </dd>
+      <HubIssueProperty hubIssue={issue.hubIssue} />
       <ReleasedIn release={release} onOpen={(target) => { requestRelease(target); onOpenRelease?.(); }} />
 
       {issue.currentRun ? (

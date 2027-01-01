@@ -3692,7 +3692,7 @@ button.link.danger-link { color: var(--bad); }
    each keeps its full wording in its title. */
 .task-pr { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .task-order { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.task-files { display: inline-flex; align-items: center; gap: var(--s0); }
+.task-files, .task-issue { display: inline-flex; align-items: center; gap: var(--s0); }
 .task-due { white-space: nowrap; }
 .task-due.overdue { color: var(--bad); }
 .running-dot { color: var(--accent); }

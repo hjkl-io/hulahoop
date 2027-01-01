@@ -527,6 +527,14 @@
         },
         "dueDate": {},
         "fileCount": {},
+        "hubIssue": {
+          "fields": {
+            "authorLogin": {},
+            "createdBy": {},
+            "number": {},
+            "url": {}
+          }
+        },
         "id": {},
         "key": {},
         "lumiQuestion": {
@@ -2854,6 +2862,7 @@
             "runId": {}
           }
         },
+        "createdAt": {},
         "currentRun": {
           "fields": {
             "adapter": {},
@@ -2925,6 +2934,14 @@
           }
         },
         "fileCount": {},
+        "hubIssue": {
+          "fields": {
+            "authorLogin": {},
+            "createdBy": {},
+            "number": {},
+            "url": {}
+          }
+        },
         "id": {},
         "key": {},
         "lumiActions": {
@@ -3243,6 +3260,14 @@
         },
         "dueDate": {},
         "fileCount": {},
+        "hubIssue": {
+          "fields": {
+            "authorLogin": {},
+            "createdBy": {},
+            "number": {},
+            "url": {}
+          }
+        },
         "id": {},
         "key": {},
         "lumiQuestion": {

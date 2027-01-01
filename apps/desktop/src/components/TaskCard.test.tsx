@@ -130,6 +130,25 @@ describe("TaskMeta", () => {
   });
 });
 
+describe("TaskMeta GitHub issue", () => {
+  it("shows the issue's icon and number, as plain text", () => {
+    const hubIssue = { number: 240, url: "https://github.com/acme/web/issues/240", authorLogin: "user", createdBy: "hub" as const };
+    render(<TaskMeta issue={{ ...issue(null), hubIssue }} />);
+    const span = document.querySelector(".task-issue");
+    expect(span, "a .task-issue span").not.toBeNull();
+    expect(span!.textContent).toBe("#240");
+    expect(span!.getAttribute("title")).toBe("GitHub issue #240");
+    expect(span!.querySelector('svg circle[r="8"]'), "the issue icon").not.toBeNull();
+    expect(document.querySelector("a"), "the card is a button, so no link").toBeNull();
+  });
+
+  it("shows neither for a task with no issue", () => {
+    render(<TaskMeta issue={{ ...issue(null), hubIssue: null }} />);
+    expect(document.querySelector(".task-issue")).toBeNull();
+    expect(document.body.textContent).not.toContain("#");
+  });
+});
+
 // HUL: work split across repositories. A task whose sibling must merge first
 // says so on its card; the one that goes first names what waits for it.
 describe("TaskMeta merge order", () => {

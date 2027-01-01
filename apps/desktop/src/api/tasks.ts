@@ -19,8 +19,9 @@ export type IssueStatus =
 
 export interface Comment {
   id: string;
-  /** The agent's name, or `you` for a person. */
+  /** The agent's name, `you` for a person, or the writer's login for `hub`. */
   author: string;
+  /** `human`, `agent`, `server`, or `hub` for a comment written on GitHub. */
   authorType: string;
   body: string;
   pinned: boolean;
@@ -69,6 +70,16 @@ export interface StuckReason {
   probability?: number;
 }
 
+/** The GitHub issue a task is. */
+export interface HubIssueRef {
+  number: number;
+  url: string;
+  /** Who opened the issue, without the `@`. */
+  authorLogin: string;
+  /** Which side the task began on; `hub` also owns its title and description. */
+  createdBy: "hub" | "hulahoop";
+}
+
 export interface Issue {
   id: string;
   /** `BAL-15`: the project's prefix and the number inside it. */
@@ -93,11 +104,15 @@ export interface Issue {
   prNumber: number | null;
   /** The cached row of the task's pull request; only the detail query asks for it. */
   pullRequest?: IssuePullRequest | null;
+  /** The GitHub issue the task is; null for a task with none. */
+  hubIssue?: HubIssueRef | null;
   pinnedCommentId: string | null;
   /** The pinned comment itself: an agent's question, or the server's reason for stopping the task. */
   pinnedComment?: Comment | null;
   /** The question Lumi left open on the task for a person; null when none waits. */
   lumiQuestion?: { id: string; body: string; createdAt: string } | null;
+  /** When the task was made. Detail query only. */
+  createdAt?: string;
   /** When the task last changed; every status move sets it. */
   updatedAt: string;
   /** Why a blocked task's failed run failed, as the decision model read it; null without a reading. */
@@ -194,6 +209,7 @@ export const ISSUE_SUMMARY_FIELDS = `
   blockedBy projectName prUrl prNumber fileCount mergeAfter mergeBefore
   assignee { type id name }
   moves updatedAt
+  hubIssue { number url authorLogin createdBy }
   pinnedComment { id author authorType body pinned createdAt }
   lumiQuestion { id body createdAt }
   stuckReason { text quote reader } waitsOnSubTasks
@@ -212,7 +228,8 @@ export const LUMI_ACTION_FIELDS =
 export const ISSUE_DETAIL_FIELDS = `
   id key number projectId projectPrefix milestoneId
   title body status priority dueDate attempt runCount mergeRevision pinnedCommentId
-  blockedBy projectName prUrl prNumber fileCount
+  blockedBy projectName prUrl prNumber fileCount createdAt
+  hubIssue { number url authorLogin createdBy }
   pullRequest { id repoId repoName number url state merged headSha baseRef ciState mergeable behindBy canRerunChecks canUpdateBranch upkeepBlockedReason }
   mergeAfter mergeBefore
   parent { id key title priority } waitsOnSubTasks sendOn { asker nextAgent status } resumeOffered ready

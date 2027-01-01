@@ -1,0 +1,13 @@
+/* Where a task came from: a neutral band, apart from Lumi's. LumiActivityRow.css lays out both rows' text. */
+.act.gh {
+  background: var(--bg-2);
+  border-radius: var(--r-md);
+  padding: var(--s2) var(--s3);
+  align-items: center;
+}
+
+.act.gh .gh-ic {
+  display: inline-grid;
+  place-items: center;
+  color: var(--text-2);
+}

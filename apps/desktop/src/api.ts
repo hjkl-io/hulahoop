@@ -49,6 +49,7 @@ export type {
   Mention,
   Assignee,
   IssueStats,
+  HubIssueRef,
   StuckReason,
   Issue,
   IssueSummary,

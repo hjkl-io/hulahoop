@@ -33,6 +33,7 @@ const SHELL_TABLES = [
   "workflows",
   "skills",
   "pull_requests",
+  "hub_issues",
 ];
 
 /** The workspace's lists and counts App holds for the rail and the screens, and how to reload them. */

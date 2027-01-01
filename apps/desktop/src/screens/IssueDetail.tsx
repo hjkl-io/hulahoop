@@ -22,6 +22,7 @@ import Properties from "../components/TaskProperties";
 import { DescriptionField, TitleField } from "../components/TaskText";
 import { useFileDragOver } from "../components/useFileDragOver";
 import { type Column } from "../components/TaskBoard";
+import { createdOnHub } from "../hubIssue";
 
 export { useIssueDetail } from "../useIssueDetail";
 
@@ -114,12 +115,13 @@ export default function IssueDetail({
       <div className="tpage-main">
         {issue.parent ? <PartOf parent={issue.parent} onOpen={onOpen} /> : null}
         {issue.proposedFrom ? <ProposedFrom origin={issue.proposedFrom} onOpen={onOpen} /> : null}
-        <TitleField title={issue.title} onSave={(title) => save({ title })} />
+        <TitleField title={issue.title} onSave={(title) => save({ title })} readOnly={createdOnHub(issue)} />
         <DescriptionField
           body={issue.body}
           draft={draft.description}
           onDraft={(update) => onDraft("description", update)}
           onSave={(body) => save({ body })}
+          readOnly={createdOnHub(issue)}
           marker={<ReadyMarker issue={issue} onChanged={onChanged} onError={onError} />}
         />
         <ArtifactsSection
