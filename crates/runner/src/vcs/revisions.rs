@@ -135,9 +135,12 @@ impl Vcs {
         Ok(())
     }
 
+    /// Points `name` at `revision` in the mirror, backwards too, and returns the
+    /// commit it resolved to. When jj refuses the bookmark, its message is the
+    /// error.
     pub fn set_bookmark(&self, name: &str, revision: &str) -> Result<String> {
         let resolved = self.resolve(revision)?;
-        let _ = self.run(
+        self.run(
             &self.root,
             "jj",
             &[
@@ -148,7 +151,7 @@ impl Vcs {
                 &resolved,
                 "--allow-backwards",
             ],
-        );
+        )?;
         Ok(resolved)
     }
 
