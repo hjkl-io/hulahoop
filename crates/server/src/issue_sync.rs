@@ -5,6 +5,7 @@
 
 mod mode;
 mod owned_text;
+mod poll;
 mod setting;
 
 pub use mode::IssueSync;

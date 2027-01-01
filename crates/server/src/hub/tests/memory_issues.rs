@@ -2,8 +2,8 @@
 //! that never repeats, so "changed at or after" has one answer in a test.
 
 use super::memory::{refusal, MemoryHub, BOT};
-use crate::hub::{HubIssue, HubIssueComment, HubIssues, HubUser};
-use anyhow::Result;
+use crate::hub::{HubError, HubIssue, HubIssueComment, HubIssues, HubUser};
+use anyhow::{Error, Result};
 use async_trait::async_trait;
 use chrono::{DateTime, FixedOffset, SecondsFormat, TimeDelta, Utc};
 use std::collections::BTreeMap;
@@ -15,6 +15,10 @@ pub(super) struct Issues {
     issues: BTreeMap<i64, HubIssue>,
     comments: Vec<HubIssueComment>,
     last: Option<DateTime<Utc>>,
+    /// Why every read is refused, while it is.
+    refusal: Option<HubError>,
+    /// The hub answers that it has no issues at all.
+    hidden: bool,
 }
 
 impl Issues {
@@ -35,6 +39,20 @@ impl Issues {
         change(issue);
         issue.updated_at = Some(now.clone());
         now
+    }
+
+    /// Stores a comment written at `now` and answers its id.
+    fn say(&mut self, number: i64, body: &str, author: &str, now: String) -> String {
+        let id = format!("memory-{}", self.comments.len() + 1);
+        self.comments.push(HubIssueComment {
+            id: id.clone(),
+            issue_number: number,
+            body: body.into(),
+            author: user(author),
+            created_at: Some(now.clone()),
+            updated_at: Some(now),
+        });
+        id
     }
 }
 
@@ -81,16 +99,7 @@ impl MemoryHub {
     pub(crate) fn comment_on_issue(&self, number: i64, body: &str, author: &str) -> String {
         let mut held = self.held_issues();
         let now = held.change(number, |_| {});
-        let id = format!("memory-{}", held.comments.len() + 1);
-        held.comments.push(HubIssueComment {
-            id: id.clone(),
-            issue_number: number,
-            body: body.into(),
-            author: user(author),
-            created_at: Some(now.clone()),
-            updated_at: Some(now),
-        });
-        id
+        held.say(number, body, author, now)
     }
 
     /// Gives a comment a new text, which changes its issue too.
@@ -108,6 +117,51 @@ impl MemoryHub {
         comment.updated_at = Some(now);
     }
 
+    /// A comment on a pull request, which a hub lists beside those on issues.
+    /// It changes no issue. Answers the comment's id.
+    pub(crate) fn comment_on_pull(&self, number: i64, body: &str, author: &str) -> String {
+        let mut held = self.held_issues();
+        let now = held.stamp();
+        held.say(number, body, author, now)
+    }
+
+    /// Refuses every read of issues and comments with `status`, until `None`.
+    pub(crate) fn refuse_issues(&self, status: Option<u16>) {
+        self.held_issues().refusal = status.map(|status| HubError {
+            status: Some(status),
+            message: format!("Memory refused the issues ({status}): Forbidden"),
+            rate_limited_until: None,
+        });
+    }
+
+    /// Refuses every read of issues and comments for a rate limit that lifts
+    /// at `until`.
+    pub(crate) fn limit_issues(&self, until: DateTime<Utc>) {
+        self.held_issues().refusal = Some(HubError {
+            status: Some(403),
+            message: "Memory refused the issues (403): rate limit exceeded".into(),
+            rate_limited_until: Some(until),
+        });
+    }
+
+    /// From now on the hub is one that has no issues to read.
+    pub(crate) fn hide_issues(&self) {
+        self.held_issues().hidden = true;
+    }
+
+    pub(super) fn has_issues(&self) -> bool {
+        !self.held_issues().hidden
+    }
+
+    /// Logs a read, and fails it while reads are refused.
+    fn asked(&self, method: &'static str) -> Result<()> {
+        self.log(method);
+        match self.held_issues().refusal.clone() {
+            Some(refused) => Err(Error::new(refused)),
+            None => Ok(()),
+        }
+    }
+
     /// A moment later than every change so far and earlier than every change
     /// after it.
     pub(crate) fn moment(&self) -> String {
@@ -122,7 +176,7 @@ impl MemoryHub {
 #[async_trait]
 impl HubIssues for MemoryHub {
     async fn issues_since(&self, _: &str, _: &str, since: Option<&str>) -> Result<Vec<HubIssue>> {
-        self.log("issues_since");
+        self.asked("issues_since")?;
         let since = parsed("issues_since", since)?;
         let issues = self.held_issues().issues.values().cloned().collect();
         Ok(changed(issues, since, |issue| issue.updated_at.as_deref()))
@@ -134,7 +188,7 @@ impl HubIssues for MemoryHub {
         _: &str,
         since: Option<&str>,
     ) -> Result<Vec<HubIssueComment>> {
-        self.log("issue_comments_since");
+        self.asked("issue_comments_since")?;
         let since = parsed("issue_comments_since", since)?;
         let comments = self.held_issues().comments.clone();
         Ok(changed(comments, since, |comment| {

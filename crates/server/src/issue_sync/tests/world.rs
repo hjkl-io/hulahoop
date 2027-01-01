@@ -1,0 +1,162 @@
+//! A repository on the memory hub, its issue sync, and what a poll made of
+//! the hub's issues. Rounds are run by hand; nothing waits for the loop.
+
+use crate::hub::tests::memory::MemoryHub;
+use crate::hub::tests::memory_world::{memory_world, MemoryWorld};
+use crate::issue_sync::IssueSync;
+use crate::model::{Comment, Issue, Repo};
+use crate::services::hub_issue_syncs::HubIssueSync;
+use crate::services::hub_issues::HubIssueLink;
+use crate::services::{
+    CommentService, HubIssueService, HubIssueSyncService, IssueService, RepoService, RunService,
+};
+use uuid::Uuid;
+
+/// Who files issues without being anybody in the workspace.
+pub(super) const STRANGER: &str = "octocat";
+
+pub(super) struct SyncWorld {
+    /// It has a task of its own, which is no hub issue.
+    pub(super) base: MemoryWorld,
+    pub(super) workspace: Uuid,
+}
+
+/// The world with the repository's sync on Inbound.
+pub(super) async fn sync_world() -> SyncWorld {
+    let world = quiet_world().await;
+    world.set(IssueSync::Inbound).await;
+    world
+}
+
+/// The world before anyone chose a sync mode.
+pub(super) async fn quiet_world() -> SyncWorld {
+    let base = memory_world().await;
+    let workspace = base.task().await.workspace_id;
+    SyncWorld { base, workspace }
+}
+
+impl SyncWorld {
+    pub(super) fn hub(&self) -> &MemoryHub {
+        &self.base.hub
+    }
+
+    pub(super) async fn user(&self) -> Uuid {
+        self.base.engine.db.local_user_id().await.unwrap()
+    }
+
+    /// The owner chooses the repository's sync mode.
+    pub(super) async fn set(&self, mode: IssueSync) {
+        let user = self.user().await;
+        self.base
+            .engine
+            .set_issue_sync(user, self.base.repo, mode)
+            .await
+            .unwrap();
+    }
+
+    /// One round over every syncing repository.
+    pub(super) async fn round(&self) {
+        self.base.engine.sync_issues(None).await.unwrap();
+    }
+
+    /// Every task but the world's own, oldest first.
+    pub(super) async fn tasks(&self) -> Vec<Issue> {
+        let ids: Vec<Uuid> =
+            sqlx::query_scalar("select id from issues where id <> ? order by number")
+                .bind(self.base.issue)
+                .fetch_all(&self.base.engine.db.pool)
+                .await
+                .unwrap();
+        let mut tasks = Vec::new();
+        for id in ids {
+            tasks.push(self.task(id).await);
+        }
+        tasks
+    }
+
+    pub(super) async fn titles(&self) -> Vec<String> {
+        let tasks = self.tasks().await;
+        tasks.into_iter().map(|task| task.title).collect()
+    }
+
+    pub(super) async fn task(&self, id: Uuid) -> Issue {
+        IssueService::new(&self.base.engine.db)
+            .get(id)
+            .await
+            .unwrap()
+    }
+
+    /// The link of hub issue `number`, if it came in.
+    pub(super) async fn find_link(&self, number: i64) -> Option<HubIssueLink> {
+        HubIssueService::new(&self.base.engine.db)
+            .by_number(self.base.repo, number)
+            .await
+            .unwrap()
+    }
+
+    /// The link of hub issue `number`, which must have come in.
+    pub(super) async fn link(&self, number: i64) -> HubIssueLink {
+        self.find_link(number)
+            .await
+            .unwrap_or_else(|| panic!("issue #{number} did not come in"))
+    }
+
+    /// The comments of a task, oldest first.
+    pub(super) async fn comments(&self, issue: Uuid) -> Vec<Comment> {
+        CommentService::new(&self.base.engine.db)
+            .thread(issue, false)
+            .await
+            .unwrap()
+    }
+
+    /// Who wrote each comment of a task, and what it says.
+    pub(super) async fn said(&self, issue: Uuid) -> Vec<(String, String)> {
+        let comments = self.comments(issue).await;
+        comments
+            .into_iter()
+            .map(|comment| (comment.author_type, comment.body))
+            .collect()
+    }
+
+    pub(super) async fn runs(&self, issue: Uuid) -> usize {
+        let runs = RunService::new(&self.base.engine.db).of_issue(issue).await;
+        runs.unwrap().len()
+    }
+
+    pub(super) async fn find_sync(&self) -> Option<HubIssueSync> {
+        HubIssueSyncService::new(&self.base.engine.db)
+            .get(self.base.repo)
+            .await
+            .unwrap()
+    }
+
+    pub(super) async fn sync(&self) -> HubIssueSync {
+        self.find_sync().await.expect("the sync has begun")
+    }
+
+    pub(super) async fn repo(&self) -> Repo {
+        RepoService::new(&self.base.engine.db)
+            .get(self.base.repo)
+            .await
+            .unwrap()
+    }
+
+    /// What `issueSyncProblem` answers.
+    pub(super) async fn problem(&self) -> Option<String> {
+        let repo = self.repo().await;
+        self.base.engine.issue_sync_problem(&repo).await.unwrap()
+    }
+
+    /// Runs a statement no service has, such as one that breaks a table.
+    pub(super) async fn execute(&self, statement: &'static str) {
+        sqlx::query(statement)
+            .execute(&self.base.engine.db.pool)
+            .await
+            .unwrap();
+    }
+}
+
+/// What the server notes on a task, as [`SyncWorld::said`] gives it.
+pub(super) fn noted(body: &str) -> (String, String) {
+    ("server".into(), body.into())
+}

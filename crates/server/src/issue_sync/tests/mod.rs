@@ -1,2 +1,10 @@
+mod comments;
+mod filing;
 mod mode;
+mod outside;
 mod owned_text;
+mod problems;
+mod quiet;
+mod switching;
+mod text;
+mod world;

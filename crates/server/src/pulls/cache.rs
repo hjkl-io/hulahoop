@@ -97,7 +97,7 @@ impl GithubCache {
     }
 
     /// When the current rate limit lifts, if one is in force.
-    pub(super) fn rate_limited(&self) -> Option<DateTime<Utc>> {
+    pub(crate) fn rate_limited(&self) -> Option<DateTime<Utc>> {
         let mut until = locked(&self.rate_limited_until);
         if until.is_some_and(|at| at <= Utc::now()) {
             *until = None;
@@ -105,7 +105,8 @@ impl GithubCache {
         *until
     }
 
-    pub(super) fn limit_until(&self, at: DateTime<Utc>) {
+    /// Notes that GitHub asked not to be asked again before `at`.
+    pub(crate) fn limit_until(&self, at: DateTime<Utc>) {
         *locked(&self.rate_limited_until) = Some(at);
     }
 }
