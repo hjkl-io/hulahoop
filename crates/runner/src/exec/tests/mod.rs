@@ -5,6 +5,7 @@ use super::*;
 use super::{jobs::*, lumi::*, turn::*};
 
 mod agent_github_token;
+mod bookmark_job;
 mod checkout;
 mod concurrent_runs;
 mod fetch_history;
