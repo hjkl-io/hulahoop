@@ -34,7 +34,7 @@ one.
 | Notes a check left on lines | `CheckDetails::check_notes`, offered through `Hub::check_details` | yes |
 | Issues and their comments | `HubIssues::issues_since`, `issue_comments_since`, offered through `Hub::issues`. Both answer what changed at or after a moment, least recently changed first; a pull request is never answered as an issue | yes |
 | Merge | `Hub::merge`, `update_branch`, `delete_branch` | no |
-| Learn about changes | No hub method. The server polls: `pull_sync_loop` in `crates/server/src/pulls/sync.rs` reads every linked repository each `SYNC_INTERVAL` | |
+| Learn about changes | No hub method. The server polls: `pull_sync_loop` in `crates/server/src/pulls/sync.rs` reads every linked repository each `SYNC_INTERVAL`, and `issue_sync_loop` in `crates/server/src/issue_sync/poll.rs` reads the issues and comments of every repository set to Inbound, every 120 seconds and when the setting changes to Inbound, with Hulahoop's own login | |
 
 Three calls carry a rule the server relies on. `merge` and `update_branch` must
 refuse when the branch is no longer at the `head` they are given, and
@@ -81,7 +81,9 @@ otherwise.
   lands on their pull request. The rework itself goes through.
 - **Without `CheckDetails`**, a failing check reaches the agent with its name,
   conclusion, title and summary, and no notes on lines.
-- **Without `HubIssues`**, a repository's issues are not synced.
+- **Without `HubIssues`**, a repository's issues are not synced. One set to
+  Inbound shows "The hub that holds … has no issues to read."
+  (`issue_sync/poll.rs`).
 
 `crates/server/src/hub/tests/open_to_merge.rs` takes a task from its first
 published head to its merge on `MemoryHub`, a hub that cannot ask
@@ -205,6 +207,8 @@ The server says GitHub in these on any hub:
 | "GitHub could not be asked about pull request …", "github reports … merged but names no revision", "Pull request … is still open on GitHub. …" | `finish.rs` |
 | "no GitHub app is connected" | `gql/repository.rs` |
 | "GitHub is not connected. Connect it in Connectors." | `issue_sync/setting.rs` |
+| "GitHub is not connected, or its App cannot reach …", "Hulahoop's GitHub App may not read issues in …. Grant it the Issues permission." | `issue_sync/poll.rs` |
+| "Issue #… was closed on GitHub.", "Issue #… was reopened on GitHub." | `issue_sync/import.rs` |
 | "…'s title and description come from GitHub issue #…. Edit them there." | `issue_sync/owned_text.rs` |
 | "no usable GitHub app is stored. …" | `tenancy.rs` |
 | The descriptions of the project list and the pull request tools | `mcp/tools.rs`, `mcp/pull_action_tools.rs` |

@@ -6,6 +6,7 @@ use crate::db::now_rfc3339;
 use crate::hub::tests::memory::ME;
 use crate::services::{IssueService, RunService};
 use hulahoop_core::IssueStatus;
+use std::slice;
 use uuid::Uuid;
 
 /// Issue #8, which came in with this text; answers its task.
@@ -80,7 +81,7 @@ async fn a_close_and_a_reopen_are_noted_and_move_nothing() {
     w.hub().close_issue(8);
     w.round().await;
     w.round().await;
-    assert_eq!(w.said(issue).await, [closed.clone()]);
+    assert_eq!(w.said(issue).await, slice::from_ref(&closed));
     assert_eq!(w.task(issue).await.status, "todo");
     assert_eq!(w.link(8).await.state, "closed");
 

@@ -57,10 +57,6 @@ impl Engine {
     }
 
     /// Whether `login` on `hub` belongs to nobody in the workspace.
-    #[cfg_attr(
-        not(test),
-        expect(dead_code, reason = "the poll that files hub issues is its caller")
-    )]
     pub(crate) async fn outsider(
         &self,
         workspace_id: Uuid,

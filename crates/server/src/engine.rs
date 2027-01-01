@@ -75,6 +75,7 @@ use crate::decision;
 use crate::decision::{Listed, TIMEOUT};
 use crate::github;
 use crate::hub::Hubs;
+use crate::issue_sync::IssueSyncSignal;
 use crate::pulls::{GithubCache, SyncSignal};
 use crate::signin::Registry;
 pub(crate) use failed_turn::Ended;
@@ -180,6 +181,8 @@ pub struct Engine {
     /// Wakes the pull request sync early, and names the repositories it should
     /// look at when it does.
     pub(crate) pull_sync: SyncSignal,
+    /// Wakes the issue poll early, and keeps its rounds apart.
+    pub(crate) issue_sync: IssueSyncSignal,
     /// Installation tokens and rate limits, kept between calls to GitHub.
     pub(crate) github_cache: GithubCache,
     /// Held for the whole of a publish, so two presses make one tag.
@@ -258,6 +261,7 @@ impl Engine {
             opencode_decisions: AsyncMutex::default(),
             diffs,
             pull_sync: SyncSignal::default(),
+            issue_sync: IssueSyncSignal::default(),
             github_cache: GithubCache::default(),
             publishing: AsyncMutex::default(),
             pi_bin: pi_bin(),
