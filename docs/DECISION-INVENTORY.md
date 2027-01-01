@@ -747,7 +747,7 @@ Gone: Lumi files a task with the person tool `create_task`.
 
 ### I2. Whether a turn changed anything
 
-- **Place:** `crates/runner/src/exec/turn/in_checkout.rs`, the calls of
+- **Place:** `crates/runner/src/exec/turn/in_checkout/passes.rs`, the calls of
   `changed_paths`; `crates/runner/src/exec/turn/ending.rs`.
 - **Today:** a jj error at the end of a turn fails the turn with jj's
   message; the working-copy commit is neither abandoned nor published. Before
