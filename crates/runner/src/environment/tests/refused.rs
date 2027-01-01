@@ -8,6 +8,10 @@ use std::os::unix::fs::symlink;
 use std::path::{Path, PathBuf};
 use std::{env, fs, slice};
 
+/// How every refusal ends. Typed out rather than imported, so a change of
+/// wording fails here.
+const REMEDY: &str = "An owner removes it, or adds the right one, in the Inbox, on a task of this repository that is waiting for a tool folder. While no task is waiting, the app has no place to change it.";
+
 /// A made-up machine: `root/home/u` is the home, `root/machine/data` the
 /// data directory, and `root/tools` a folder that is neither.
 struct Layout {
@@ -78,7 +82,7 @@ impl Drop for Layout {
 /// Every refusal says which folder, why, and where to correct it.
 fn assert_refused(line: &str, path: &Path, reason: &str) {
     let expected = format!(
-        "This repository records the tool folder `{}`, which {reason}. Correct it in the repository's row.",
+        "This repository records the tool folder `{}`, which {reason}. {REMEDY}",
         path.display()
     );
     assert_eq!(line, expected);
@@ -144,10 +148,7 @@ fn a_link_that_leads_to_the_home_is_refused() {
         line.contains("no run may read: it is the home folder or holds it"),
         "{line}"
     );
-    assert!(
-        line.ends_with("Correct it in the repository's row."),
-        "{line}"
-    );
+    assert!(line.ends_with(REMEDY), "{line}");
 }
 
 #[test]
@@ -228,10 +229,18 @@ fn an_entry_on_path_that_is_not_a_folder_inside_the_folder_is_refused() {
         let line = layout.refusal(&layout.tools, &[entry]);
         assert!(line.contains(entry), "the refusal names `{entry}`: {line}");
         assert!(line.contains("is not a folder inside it"), "{line}");
-        assert!(
-            line.ends_with("Correct it in the repository's row."),
-            "{line}"
-        );
+        assert!(line.ends_with(REMEDY), "{line}");
+    }
+}
+
+#[test]
+fn no_refusal_names_the_repository_s_row() {
+    let layout = Layout::new("remedy");
+    let missing = layout.refusal(&layout.root.join("gone"), &[]);
+    let bad_entry = layout.refusal(&layout.tools, &["nope"]);
+    for line in [missing, bad_entry] {
+        assert!(line.contains("in the Inbox"), "{line}");
+        assert!(!line.contains("'s row"), "{line}");
     }
 }
 
