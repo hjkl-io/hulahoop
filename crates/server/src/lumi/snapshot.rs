@@ -6,14 +6,15 @@ use crate::routines::schedule::zone_named;
 use crate::services::issues::OPEN_STATUSES;
 use crate::services::{IssueService, ProjectService, UserService, WorkspaceService};
 use anyhow::Result;
-use chrono::Utc;
+use chrono::{DateTime, Utc};
+use chrono_tz::Tz;
 use serde_json::{json, Map, Value};
 use uuid::Uuid;
 
 impl Engine {
-    /// The workspace, who asks, today's date, the workspace's time zone and
-    /// whether an owner set it, the projects with how many open tasks each
-    /// has, and the open tasks counted by status.
+    /// The workspace, who asks, today's date in the workspace's time zone,
+    /// that zone and whether an owner set it, the projects with how many open
+    /// tasks each has, and the open tasks counted by status.
     pub async fn lumi_snapshot(&self, workspace_id: Uuid, asked_by: Uuid) -> Result<Value> {
         let workspace = WorkspaceService::new(&self.db).get(workspace_id).await?;
         let asker = UserService::new(&self.db).find(asked_by).await?;
@@ -51,14 +52,20 @@ impl Engine {
                 })
             })
             .collect();
+        let zone = zone_named(workspace.time_zone.as_deref());
         Ok(json!({
             "workspace": { "id": workspace.id, "name": workspace.name },
             "asked_by": asker.map_or_else(|| "someone".to_string(), |user| user.name),
-            "today": Utc::now().date_naive().to_string(),
-            "time_zone": zone_named(workspace.time_zone.as_deref()).name(),
+            "today": today_in(Utc::now(), zone),
+            "time_zone": zone.name(),
             "time_zone_set": workspace.time_zone.is_some(),
             "projects": projects,
             "counts": counts,
         }))
     }
+}
+
+/// The calendar date at `now` in `zone`, `YYYY-MM-DD`.
+pub(super) fn today_in(now: DateTime<Utc>, zone: Tz) -> String {
+    now.with_timezone(&zone).date_naive().to_string()
 }

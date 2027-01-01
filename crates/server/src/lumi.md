@@ -42,7 +42,7 @@ the workspace:
 
 - `workspace`: its `id` and `name`;
 - `asked_by`: the name of the person asking;
-- `today`: the date, `YYYY-MM-DD`;
+- `today`: the date in the workspace's time zone, `YYYY-MM-DD`;
 - `time_zone`: the workspace's time zone, an IANA name such as
   `Asia/Jakarta`, `UTC` when none is set;
 - `time_zone_set`: whether an owner set it;

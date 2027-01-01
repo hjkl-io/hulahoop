@@ -22,6 +22,18 @@ fn the_prompt_names_the_snapshots_time_zone_keys() {
     assert!(received.contains("`time_zone_set`"), "{received}");
 }
 
+/// "What you receive" says whose date `today` is.
+#[test]
+fn the_prompt_says_today_is_in_the_workspaces_time_zone() {
+    let received = section("## What you receive");
+    let today = received
+        .split("\n- ")
+        .find(|item| item.starts_with("`today`"))
+        .expect("the prompt describes `today`");
+    let words = today.split_whitespace().collect::<Vec<_>>().join(" ");
+    assert!(words.contains("workspace's time zone"), "{today}");
+}
+
 /// `## Routines` sits after "How you act" and before "How you answer", and
 /// names the tools and the default time it tells Lumi to use.
 #[test]
