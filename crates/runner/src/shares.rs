@@ -184,6 +184,9 @@ const STALLED_SHORT: f64 = 20.0;
 pub const VERY_LOW: u64 = 512 << 20;
 /// What a run's ceiling leaves the host of what it has available now.
 pub const CEILING_KEEPS: u64 = 1 << 30;
+/// What a run's ceiling always leaves it above what it holds: room for an
+/// agent to start on a host with nothing to spare.
+pub const CEILING_ROOM: u64 = 256 << 20;
 /// A paused run that the host still has no room for after this long is
 /// stopped and queued again: its agent cannot wait on a build for ever.
 pub const PAUSED_AT_MOST: Duration = Duration::from_secs(10 * 60);
@@ -308,16 +311,16 @@ fn share_guard(
 /// processes: what the host has for runs less what the other runs hold, and
 /// never more than it holds plus what the host has available, less
 /// [`CEILING_KEEPS`]. Other services count through `available`, which a
-/// figure from the total alone would miss. The first part is never less than
-/// what the run holds plus a little; when the host has nothing to spare the
-/// ceiling is what it holds, so its next allocation ends one of its own
-/// processes rather than the host's.
+/// figure from the total alone would miss. The ceiling is never less than
+/// what the run holds plus [`CEILING_ROOM`], so a run that holds nothing yet
+/// can start; with nothing to spare it may grow by that much between two
+/// ticks, and [`memory_guard`] is what stops a run.
 pub fn hard_limit(memory_total: u64, reserve: u64, available: u64, own: u64, others: u64) -> u64 {
-    let budget = memory_total
-        .saturating_sub(reserve)
-        .saturating_sub(others)
-        .max(own.saturating_add(256 << 20));
-    budget.min(own.saturating_add(available.saturating_sub(CEILING_KEEPS)))
+    let budget = memory_total.saturating_sub(reserve).saturating_sub(others);
+    let spare = available.saturating_sub(CEILING_KEEPS);
+    budget
+        .min(own.saturating_add(spare))
+        .max(own.saturating_add(CEILING_ROOM))
 }
 
 /// The level above which a run is squeezed into swap: an even share of what
