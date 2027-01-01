@@ -95,10 +95,34 @@ person taken out of a workspace mid-question is refused on the next call.
   (origin `Routine`): it has the access of the person the routine acts for,
   and the `asked_only` tools are refused to it with the sentence above, since
   no person asked in a conversation.
-- A routine must never start a task that came from outside before a person
-  accepted it. Main has no tasks from outside yet (GitHub issue sync is not
-  built), so there is nothing to refuse; the change that brings them adds its
-  refusal on `Origin::Routine`.
+
+### Tasks from outside
+
+A task made from a hub issue whose author is not in the workspace waits for a
+person to accept it (`hub_issue.awaiting_acceptance` in `read_task`). The
+server holds this rule, whoever calls:
+
+- **A person accepts it** by starting it (`startRun`, `retry_run`), by moving
+  it to a status other than Backlog or Cancelled (`move_task`, `moveIssue`,
+  `planIssue`, `reopenIssue`), or by giving it a milestone (`set_milestone`,
+  `setIssueMilestone`). On a parent, each of these accepts its sub-tasks in
+  Backlog too. A personal token is its person. An acceptance is never taken
+  back, also when the action itself is then refused for another reason.
+- **Lumi and a routine accept nothing.** Until a person has, `retry_run` and
+  a `move_task` to any status but Backlog are refused to them with
+  "`<KEY>` came from GitHub issue #<number>, filed by @<login>, who is not in
+  this workspace. A person has to start it, move it out of Backlog or give it
+  a milestone first." Moving a parent to `todo` is refused the same way,
+  naming the parent or the first such sub-task, and no sub-task moves.
+- **Neither refused nor an acceptance:** Lumi or a routine giving it a
+  milestone (`set_milestone`) or cancelling it (`abandon_task`).
+- **A parent that waits stays in Backlog** while its own sub-tasks are worked,
+  also when every one is done. Accepting it gives it the status they have
+  earned. When none of them is left in Backlog, a move to `todo` accepts it
+  and is then refused, since it has nothing to queue; a milestone accepts it
+  without a refusal.
+- **The server does not start it by itself.** Automatic dispatch passes it by
+  without a comment.
 
 ### Undo
 
@@ -779,9 +803,9 @@ with a request for the id.
 | `archive_note` | **`id`**, `archived` (bool, default true; false brings it back) | `{"id", "archived"}`; another person's private note is "no such note: <id>" |
 | `save_note` | **`scope`** (`person`, `workspace`, `project` or `repository`), `project` (id; needed for `project`), `repository` (id; needed for `repository`), **`kind`** (`decision`, `convention`, `preference`, `fact` or `gotcha`), **`title`**, **`body`**, `replaces` (a note's id), `workspace` | `{"id", "scope", "outcome": "added" \| "replaced" \| "already_saved", "replaced": <id> \| null}`. A `person` note is private: only the caller sees it (its `scope_ref` is their user id). A note is never rewritten: a live note in the same place that nearly repeats it (the agents' similarity rule) is `already_saved` when its body says the same, and `replaced` otherwise; `replaces` names the note to replace, which must be live, in the same scope and place and visible to the caller ("replaces must name a live note in the same place: <id>"). Author `lumi` for Lumi, `human` otherwise. Refused: "a project note needs project", "a repository note needs repository", "Project not found", "Repository not found" (not in the workspace), "a title has 1 to 120 characters", "a body has 1 to 600 characters". Asked-only; Lumi saves at most 3 notes in one answer ("Lumi saves at most 3 notes in one answer."), a person has no cap |
 | `forget_note` | **`id`** | `{"id", "forgotten": true}`; deletes the note for good, and a note it had replaced is live again. A note the caller cannot see is "no such note: <id>". Asked-only, no Undo |
-| `move_task` | **`task`**, **`status`** (`backlog`, `todo`, `in_progress`, `in_review`, `blocked` or `done`) | `{"key", "status", "started": {"run", "agent"} \| null}`; as dragging the card: only a move the workflow allows from where the task is, with the caller recorded on it. A move to `done` does what Merge does: it reads the pull request from GitHub and records the merge, and is refused while the pull request is open or GitHub cannot be asked. A task whose pull request merged may go to `done` from any status. A move to `done` on a task with no pull request and nothing published closes it with no merge revision, and is refused while a run is queued or running on it ("<KEY> has a run that is queued. Cancel it or let it finish, then move the task."). `started` names the run the move set off, when the new status belongs to an agent. On a parent that has not finished only `todo` and `backlog` are accepted, and they move its sub-tasks: `todo` queues those in Backlog, `backlog` returns those queued that no runner took; the result is `{"key", "status", "started": null, "sub_tasks": [<key>], "note"}`, with the parent's derived status and, when it did not reach the one asked for, a `note` saying why ("<KEY> stays In progress: its sub-tasks that have started were left where they are."). Any other status on such a parent is refused ("<KEY> has sub-tasks, so its status follows from them and it cannot be moved to <Status> by hand. …") |
+| `move_task` | **`task`**, **`status`** (`backlog`, `todo`, `in_progress`, `in_review`, `blocked` or `done`) | `{"key", "status", "started": {"run", "agent"} \| null}`; as dragging the card: only a move the workflow allows from where the task is, with the caller recorded on it. A move to `done` does what Merge does: it reads the pull request from GitHub and records the merge, and is refused while the pull request is open or GitHub cannot be asked. A task whose pull request merged may go to `done` from any status. A move to `done` on a task with no pull request and nothing published closes it with no merge revision, and is refused while a run is queued or running on it ("<KEY> has a run that is queued. Cancel it or let it finish, then move the task."). `started` names the run the move set off, when the new status belongs to an agent. On a parent that has not finished only `todo` and `backlog` are accepted, and they move its sub-tasks: `todo` queues those in Backlog, `backlog` returns those queued that no runner took; the result is `{"key", "status", "started": null, "sub_tasks": [<key>], "note"}`, with the parent's derived status and, when it did not reach the one asked for, a `note` saying why ("<KEY> stays In progress: its sub-tasks that have started were left where they are."). Any other status on such a parent is refused ("<KEY> has sub-tasks, so its status follows from them and it cannot be moved to <Status> by hand. …"). Refused to Lumi and a routine on a task from outside that no person accepted, with the reason under "Tasks from outside" |
 | `cancel_run` | **`task`**, `run` (id; the task's live run when left out) | `{"key", "cancelled": <run id>, "agent", "status"}`; refused when the task has no queued or running run, or `run` is not one of them. The task stays where it is |
-| `retry_run` | **`task`** | `{"key", "run", "agent", "status"}`; starts the task's newest run again with the same agent; a person's start, so a task waiting for another to merge starts anyway. Refused on a parent ("<KEY> has sub-tasks, so no run starts on it. Start one of its sub-tasks."), while a run is live, and unless the newest run `failed`, `timed_out` or was `cancelled`. A failed run blocks its task with the reason pinned; for such a task this resumes it, which starts the same agent again and returns `{"key", "run", "status"}` |
+| `retry_run` | **`task`** | `{"key", "run", "agent", "status"}`; starts the task's newest run again with the same agent; a person's start, so a task waiting for another to merge starts anyway. Refused on a parent ("<KEY> has sub-tasks, so no run starts on it. Start one of its sub-tasks."), while a run is live, and unless the newest run `failed`, `timed_out` or was `cancelled`. A failed run blocks its task with the reason pinned; for such a task this resumes it, which starts the same agent again and returns `{"key", "run", "status"}`. Refused to Lumi and a routine on a task from outside that no person accepted, with the reason under "Tasks from outside" |
 | `set_priority` | **`task`**, **`priority`** (`urgent`, `high`, `medium` or `low`) | `{"key", "priority"}`; on a sub-task it is stored but does not move the queue, which ranks a sub-task by its parent's priority |
 | `read_checklist` | **`task`**, **`list`** (`plan` or `task`) | as the run tool: `{"list", "done", "total", "items": [{"number", "text", "done"}]}` |
 | `list_proposals` | `state` (`open`, `accepted` or `dismissed`; default `open`), `workspace` | `{"proposals": [{"id", "title", "body", "reason", "state", "proposed_by", "from_task", "task", "created_at"}]}`, newest first. `proposed_by` is the agent's name, `from_task` the key of the task it was working on, `task` the key of the task an accepted proposal became |
@@ -816,7 +840,7 @@ with a request for the id.
 | `plan_again` | **`task`** | `{"key", "run", "agent", "status"}`; runs the planning turn again on a parent, by the agent that proposed its split when it is still there. Refused for a task without sub-tasks, a finished one, one with a live run, or one with an open split |
 | `updates` | **`since`** (RFC 3339), `workspace` | below |
 | `update_task` | **`task`**, `title`, `body` (at least one) | `{"key", "title", "body"}`, read back. As editing the task panel: runs of whitespace in `title` become one space and a blank title is refused ("a task needs a title"); `body` is stored as given. Refused, with nothing changed, for a task a hub issue created: "`{key}`'s title and description come from GitHub issue #{n}. Edit them there." |
-| `set_milestone` | **`task`**, **`milestone`** (a milestone id, or `none` to clear) | `{"key", "milestone": {"id", "title"} \| null}`; a milestone of another workspace is refused |
+| `set_milestone` | **`task`**, **`milestone`** (a milestone id, or `none` to clear) | `{"key", "milestone": {"id", "title"} \| null}`; a milestone of another workspace is refused. A person giving a task from outside a milestone accepts it; Lumi and a routine are not refused, and accept nothing (see "Tasks from outside") |
 | `set_assignee` | **`task`**, **`assignee`** (an agent id, `me` or `none`) | `{"key", "assignee": {"type", "id", "name"} \| null}`; `me` is the app's local person, as in the app's picker, not necessarily the caller. An agent of another workspace, or anything that is not an agent id, is refused |
 | `abandon_task` | **`task`**, **`reason`** | `{"key", "status": "cancelled"}`; as the Abandon button: the trimmed reason is kept on the task and said in a comment from the caller, `Abandoned: <reason>`. A blank reason is refused ("say why the task is abandoned") |
 | `list_milestones` | `workspace` | `{"milestones": [{"id", "title", "status", "project", "target_date"}]}`, oldest first; `project` is a project id or null |

@@ -8,10 +8,11 @@ use crate::db::Db;
 use anyhow::Result;
 use chrono::{DateTime, Utc};
 use hulahoop_entity::personal_tokens::{ActiveModel, Column};
-use hulahoop_entity::prelude::PersonalTokens;
-use sea_orm::sea_query::OnConflict;
+use hulahoop_entity::prelude::{PersonalTokens, WorkspaceMembers};
+use hulahoop_entity::workspace_members;
+use sea_orm::sea_query::{Expr, ExprTrait, Func, OnConflict};
 use sea_orm::ActiveValue::Set;
-use sea_orm::{EntityTrait, QuerySelect};
+use sea_orm::{ColumnTrait, EntityTrait, JoinType, PaginatorTrait, QueryFilter, QuerySelect};
 use uuid::Uuid;
 
 mod rows;
@@ -55,6 +56,29 @@ impl<'a> PersonalTokenService<'a> {
             .one(&self.db.orm)
             .await?;
         row.map(PersonalToken::try_from).transpose()
+    }
+
+    /// Whether a member of the workspace stored a token whose owner is
+    /// `login` on `provider`, in any case.
+    pub async fn login_of_member(
+        &self,
+        workspace_id: Uuid,
+        provider: &str,
+        login: &str,
+    ) -> Result<bool> {
+        let membership = PersonalTokens::belongs_to(WorkspaceMembers)
+            .from(Column::UserId)
+            .to(workspace_members::Column::UserId)
+            .into();
+        let stored = Expr::col((PersonalTokens, Column::Login));
+        let found = PersonalTokens::find()
+            .join(JoinType::InnerJoin, membership)
+            .filter(workspace_members::Column::WorkspaceId.eq(workspace_id))
+            .filter(Column::Provider.eq(provider))
+            .filter(Expr::expr(Func::lower(stored)).eq(Func::lower(Expr::val(login))))
+            .count(&self.db.orm)
+            .await?;
+        Ok(found > 0)
     }
 
     /// Store a person's token for `provider`, replacing the one they had.

@@ -31,6 +31,7 @@ pub mod mentions;
 pub mod model;
 pub mod models;
 mod moments;
+pub mod outside;
 pub mod parents;
 pub mod proposals;
 pub mod pulls;

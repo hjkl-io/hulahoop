@@ -43,6 +43,7 @@ impl Engine {
         hold: Option<Hold>,
     ) -> Result<Run> {
         let issue = IssueService::new(&self.db).get(issue_id).await?;
+        self.refuse_unaccepted(&issue).await?;
         // A task with no repository still runs: the agent works in an empty
         // scratch directory, and its output is what it says and attaches.
         let repo: Option<Repo> = match issue.repo_id {

@@ -4,6 +4,8 @@
 use crate::engine::*;
 use crate::finish::Merged;
 use crate::model::Issue;
+use crate::outside::leaves_the_line;
+use crate::services::hub_issues::HubIssueService;
 use crate::services::reviews::Judgement;
 use crate::services::{AgentService, IssueService, ReviewService, RunService};
 use crate::waits::Asked;
@@ -20,6 +22,11 @@ impl Engine {
         actor: Option<Uuid>,
     ) -> Result<Issue> {
         let issue = IssueService::new(&self.db).get(issue_id).await?;
+        // Before the document is asked: it has no section for Cancelled, and
+        // its refusal would not say that a person has to accept the task.
+        if leaves_the_line(target) {
+            self.refuse_unaccepted(&issue).await?;
+        }
         if self.moves_as_parent(&issue).await? {
             return Ok(self.move_parent_as(&issue, target, actor).await?.parent);
         }
@@ -75,6 +82,9 @@ impl Engine {
         let issue_before = IssueService::new(&self.db).get(issue_id).await?;
         if issue_before.status_enum() == target {
             return Ok(issue_before);
+        }
+        if leaves_the_line(target) {
+            self.refuse_unaccepted(&issue_before).await?;
         }
         // A task that goes to Blocked remembers where it was, whoever moved it:
         // answering the block is what sends it back there.
@@ -157,6 +167,14 @@ impl Engine {
         }
         if let Some(other) = self.held_by(issue).await? {
             tracing::info!(issue = %issue.issue_key, waits_for = %other, "held: not started");
+            return Ok(());
+        }
+        if HubIssueService::new(&self.db)
+            .awaiting(issue.id)
+            .await?
+            .is_some()
+        {
+            tracing::info!(issue = %issue.issue_key, "from outside, not accepted: not started");
             return Ok(());
         }
         let workspace = issue.workspace_id;

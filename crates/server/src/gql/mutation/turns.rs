@@ -3,7 +3,7 @@
 use async_graphql::{Context, Object};
 use uuid::Uuid;
 
-use crate::gql::{access, actor, comment_resume, engine, send_on, turn_readings};
+use crate::gql::{access, actor, comment_resume, engine, send_on, signed_in, turn_readings};
 use crate::model::*;
 
 /// Starting and cancelling a run, and what a person does with a stopped task.
@@ -23,6 +23,9 @@ impl TurnMutations {
         parent_run_id: Option<Uuid>,
     ) -> async_graphql::Result<Run> {
         access::task(ctx, issue_id).await?;
+        engine(ctx)
+            .accept_outside(issue_id, signed_in(ctx)?)
+            .await?;
         Ok(Box::pin(engine(ctx).start_run(issue_id, agent_id, parent_run_id)).await?)
     }
 

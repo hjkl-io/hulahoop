@@ -16,6 +16,7 @@ use crate::auth;
 use crate::engine;
 use crate::engine::Engine;
 use crate::model::Issue;
+use crate::outside::leaves_the_line;
 use crate::parents::ParentMove;
 use crate::services::issues::TextField;
 use crate::services::{
@@ -31,6 +32,17 @@ use uuid::Uuid;
 pub(crate) struct Actor {
     pub user: Uuid,
     pub lumi: Option<LumiAsk>,
+}
+
+impl Actor {
+    /// Accepts a task from outside when the person calls themselves. Lumi and
+    /// a routine accept nothing, so the engine refuses them.
+    pub(super) async fn accept_outside(&self, engine: &Engine, issue: Uuid) -> Result<()> {
+        if self.lumi.is_none() {
+            engine.accept_outside(issue, self.user).await?;
+        }
+        Ok(())
+    }
 }
 
 pub(super) async fn call(
@@ -57,9 +69,9 @@ pub(super) async fn call(
         "create_task" => create_task(engine, user, args, touched).await,
         "comment" => comment(engine, actor, args, touched).await,
         "answer_question" => answer_question(engine, user, args, touched).await,
-        "move_task" => move_task(engine, user, args, touched).await,
+        "move_task" => move_task(engine, actor, args, touched).await,
         "cancel_run" => cancel_run(engine, user, args, touched).await,
-        "retry_run" => retry_run(engine, user, args, touched).await,
+        "retry_run" => retry_run(engine, actor, args, touched).await,
         "set_priority" => set_priority(engine, user, args, touched).await,
         "updates" => {
             let workspace = workspace(engine, user, args, touched).await?;
@@ -76,7 +88,7 @@ pub(super) async fn call(
         "accept_proposal" => proposal_tools::accept(engine, user, args, touched).await,
         "dismiss_proposal" => proposal_tools::dismiss(engine, user, args, touched).await,
         "update_task" | "set_milestone" | "set_assignee" | "abandon_task" | "list_milestones"
-        | "list_agents" => change_tools::call(engine, user, tool, args, touched).await,
+        | "list_agents" => change_tools::call(engine, actor, tool, args, touched).await,
         other if report_tools::offers(other) => {
             report_tools::call(engine, user, other, args, touched).await
         }
@@ -333,17 +345,22 @@ async fn live_runs(engine: &Engine, issue: Uuid) -> Result<Vec<(Uuid, Option<Str
 /// the caller recorded on the move. Says which run the move set off, if any.
 async fn move_task(
     engine: &Engine,
-    user: Uuid,
+    actor: &Actor,
     args: &Args,
     touched: &mut Touched,
 ) -> Result<Value> {
-    let issue = task(engine, user, args, touched).await?;
+    let issue = task(engine, actor.user, args, touched).await?;
     let named = args.given("status");
     let Some(target) = hulahoop_core::IssueStatus::parse(named) else {
         bail!("`{named}` names no status");
     };
+    if leaves_the_line(target) {
+        actor.accept_outside(engine, issue.id).await?;
+    }
     if engine.moves_as_parent(&issue).await? {
-        let moved = engine.move_parent_as(&issue, target, Some(user)).await?;
+        let moved = engine
+            .move_parent_as(&issue, target, Some(actor.user))
+            .await?;
         return Ok(parent_moved(&moved));
     }
     if issue.status_enum() == target {
@@ -355,7 +372,7 @@ async fn move_task(
         .map(|(id, _)| id)
         .collect();
     let moved = engine
-        .move_declared_as(issue.id, target, Some(user))
+        .move_declared_as(issue.id, target, Some(actor.user))
         .await?;
     let started = live_runs(engine, issue.id)
         .await?
@@ -413,11 +430,11 @@ async fn cancel_run(
 /// badly. A run that succeeded is not retried: the workflow decides what follows it.
 async fn retry_run(
     engine: &Engine,
-    user: Uuid,
+    actor: &Actor,
     args: &Args,
     touched: &mut Touched,
 ) -> Result<Value> {
-    let issue = task(engine, user, args, touched).await?;
+    let issue = task(engine, actor.user, args, touched).await?;
     if !live_runs(engine, issue.id).await?.is_empty() {
         bail!("{} already has a run in progress", issue.issue_key);
     }
@@ -427,10 +444,13 @@ async fn retry_run(
     let Some((agent, status)) = newest else {
         bail!("{} has no run to retry", issue.issue_key);
     };
+    actor.accept_outside(engine, issue.id).await?;
     // A failed run's task is blocked with the server's reason: resuming it
     // is what runs the agent again.
     if issue.status == "blocked" && status != "cancelled" {
-        engine.resume_issue_as(issue.id, "", Some(user)).await?;
+        engine
+            .resume_issue_as(issue.id, "", Some(actor.user))
+            .await?;
         let run = RunService::new(&engine.db).live_on(issue.id).await?;
         return Ok(json!({
             "key": issue.issue_key,
