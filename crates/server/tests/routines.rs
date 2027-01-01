@@ -15,7 +15,8 @@
 //! Lumi's token is obtained the real way: `askLumi`, then the runner's claim.
 
 use async_graphql::Request;
-use chrono::{Duration, Utc};
+use chrono::{DateTime, Duration, Utc};
+use chrono_tz::{Pacific, Tz};
 use hulahoop_server::api::ApiState;
 use hulahoop_server::auth::{self, CurrentUser};
 use hulahoop_server::db::Db;
@@ -519,6 +520,38 @@ async fn an_owner_sets_the_time_zone_and_the_next_runs_follow() {
     let workspace = f.gql(&mutation).await["setWorkspaceTimeZone"].clone();
     assert_eq!(workspace["timeZone"], "Europe/Paris");
     assert_eq!(f.time_zone().await, "Europe/Paris");
+}
+
+/// The snapshot's `today` is the date in the workspace's zone, not UTC's. At
+/// every hour at least one of the two zones is on another day than UTC:
+/// Kiritimati (+14) from 10:00 UTC, Pago Pago (-11) before 11:00 UTC.
+#[tokio::test]
+async fn the_snapshots_today_is_the_date_in_the_workspaces_zone() {
+    let f = fixture().await;
+    let mut differs_from_utc = false;
+    for zone in [Pacific::Kiritimati, Pacific::Pago_Pago] {
+        f.engine
+            .set_time_zone(f.workspace, f.owner, zone.name())
+            .await
+            .unwrap();
+        let date_in = |zone: Tz, now: DateTime<Utc>| now.with_timezone(&zone).date_naive();
+
+        // Midnight may pass in the zone while the snapshot is read, so the
+        // date just before and the date just after are both right.
+        let before = Utc::now();
+        let snapshot = f.engine.lumi_snapshot(f.workspace, f.owner).await.unwrap();
+        let after = Utc::now();
+
+        let right = [before, after].map(|now| date_in(zone, now).to_string());
+        let today = snapshot["today"].as_str().unwrap();
+        assert!(
+            right.iter().any(|date| date == today),
+            "today is {today}, but in {zone} it is {right:?}"
+        );
+        assert_eq!(snapshot["time_zone"], zone.name());
+        differs_from_utc |= date_in(zone, before) != before.date_naive();
+    }
+    assert!(differs_from_utc, "one zone is always on another day");
 }
 
 /// A member who is not an owner is refused the time zone by both doors, and
