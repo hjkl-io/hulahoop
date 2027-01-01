@@ -1,11 +1,14 @@
 //! Hub issues into tasks: filing a new one, and following the text and the
-//! state of one that came in before.
+//! state of one that came in before. An issue Hulahoop wrote itself is never
+//! filed: it is linked to the task its marker names.
 
 use super::poll::{parsed, Round};
+use super::publish::body::marked_task;
+use super::publish::own_link;
 use crate::db::sha256_hex;
 use crate::engine::{priority, Engine};
 use crate::hub::HubIssue;
-use crate::services::hub_issues::{HubIssueLink, NewLink, BY_HUB};
+use crate::services::hub_issues::{HubIssueLink, NewLink, BY_HUB, BY_HULAHOOP};
 use crate::services::issues::{IssueRecord, TextField};
 use crate::services::{HubIssueService, IssueService};
 use anyhow::Result;
@@ -58,6 +61,9 @@ impl Engine {
         if let Some(link) = link {
             return self.follow_issue(&link, issue).await;
         }
+        if round.bot_login.as_ref() == Some(&issue.author.login) {
+            return self.adopt_issue(round, issue).await;
+        }
         let created = parsed(issue.created_at.as_deref());
         if created.is_some() && created >= parsed(Some(&round.sync.started_at)) {
             self.file_issue(round, issue).await?;
@@ -65,14 +71,41 @@ impl Engine {
         Ok(())
     }
 
-    /// Takes over what changed on the hub. The task's status is never moved.
+    /// Links an issue Hulahoop wrote to its task, when a crash kept the link
+    /// from being stored. Nothing happens when its marker names no task of this
+    /// repository, or one that has its issue.
+    async fn adopt_issue(&self, round: &Round<'_>, issue: &HubIssue) -> Result<()> {
+        let body = issue.body.as_deref().unwrap_or_default();
+        let Some(task_id) = marked_task(body) else {
+            return Ok(());
+        };
+        let task = IssueService::new(&self.db).find(task_id).await?;
+        if task.and_then(|task| task.repo_id) != Some(round.repo.id) {
+            return Ok(());
+        }
+        let links = HubIssueService::new(&self.db);
+        if links.of_issue(task_id).await?.is_some() {
+            return Ok(());
+        }
+        // What the hub holds, so that an edit made since is still sent.
+        let hash = text_hash(&issue.title, body);
+        HubIssueService::link_in(&self.db.orm, own_link(round, task_id, issue, &hash)).await
+    }
+
+    /// Takes over what changed on the hub. The task's status is never moved,
+    /// and the text of a task Hulahoop published is its own.
     async fn follow_issue(&self, link: &HubIssueLink, issue: &HubIssue) -> Result<()> {
         // Every round reads the last issue again, and must write nothing then.
         if link.hub_updated_at == issue.updated_at {
             return Ok(());
         }
         let body = issue.body.as_deref().unwrap_or_default();
-        let hash = text_hash(&issue.title, body);
+        let ours = link.created_by == BY_HULAHOOP;
+        let hash = if ours {
+            link.text_seen.clone()
+        } else {
+            text_hash(&issue.title, body)
+        };
         if hash != link.text_seen {
             let tasks = IssueService::new(&self.db);
             tasks

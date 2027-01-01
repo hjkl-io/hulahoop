@@ -21,6 +21,8 @@ pub struct HubIssueLink {
     /// `open` or `closed`, as last seen.
     pub state: String,
     /// SHA-256 hex of the title, a newline and the description as imported.
+    /// For an issue Hulahoop created: of the title and the issue text as last
+    /// sent.
     pub text_seen: String,
     pub hub_updated_at: Option<String>,
     pub created_at: String,

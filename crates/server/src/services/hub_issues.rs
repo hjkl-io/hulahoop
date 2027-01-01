@@ -6,7 +6,7 @@ use hulahoop_entity::hub_issues::{ActiveModel, Column};
 use hulahoop_entity::prelude::HubIssues;
 use sea_orm::sea_query::Expr;
 use sea_orm::ActiveValue::Set;
-use sea_orm::{ColumnTrait, Condition, ConnectionTrait, EntityTrait, QueryFilter};
+use sea_orm::{ColumnTrait, Condition, ConnectionTrait, EntityTrait, QueryFilter, QueryOrder};
 use std::collections::HashMap;
 use uuid::Uuid;
 
@@ -34,6 +34,8 @@ pub struct NewLink<'a> {
     /// `open` or `closed`.
     pub state: &'a str,
     /// SHA-256 hex of the title, a newline and the description as imported.
+    /// For an issue Hulahoop created: of the title and the issue text as last
+    /// sent.
     pub text_seen: &'a str,
     pub hub_updated_at: Option<&'a str>,
 }
@@ -110,6 +112,35 @@ impl<'a> HubIssueService<'a> {
             .one(&self.db.orm)
             .await?;
         Ok(row.map(HubIssueLink::from))
+    }
+
+    /// The links of the issues Hulahoop published to this repository, by number.
+    pub async fn published_in(&self, repo_id: Uuid) -> Result<Vec<HubIssueLink>> {
+        let rows = HubIssues::find()
+            .filter(Column::RepoId.eq(repo_id))
+            .filter(Column::CreatedBy.eq(BY_HULAHOOP))
+            .order_by_asc(Column::Number)
+            .all(&self.db.orm)
+            .await?;
+        Ok(rows.into_iter().map(HubIssueLink::from).collect())
+    }
+
+    /// Records the text last sent to the issue. `hub_updated_at` is left alone
+    /// for `None`.
+    pub async fn set_sent(
+        &self,
+        issue_id: Uuid,
+        text_seen: &str,
+        hub_updated_at: Option<&str>,
+    ) -> Result<()> {
+        let mut update = HubIssues::update_many()
+            .col_expr(Column::TextSeen, Expr::val(text_seen))
+            .filter(Column::IssueId.eq(issue_id));
+        if let Some(at) = hub_updated_at {
+            update = update.col_expr(Column::HubUpdatedAt, Expr::val(at));
+        }
+        update.exec(&self.db.orm).await?;
+        Ok(())
     }
 
     /// Replaces what was last seen of the issue on the hub.

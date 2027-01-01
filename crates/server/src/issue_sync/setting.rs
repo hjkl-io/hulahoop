@@ -11,9 +11,9 @@ use uuid::Uuid;
 
 impl Engine {
     /// Set how a repository's issues are synced. For an owner of its
-    /// workspace. Inbound is refused while the repository has no remote its
-    /// hub can read, and wakes the poll; the first time, it also begins the
-    /// sync. Off is always allowed and deletes nothing.
+    /// workspace. Inbound and Two-way are refused while the repository has no
+    /// remote its hub can read, and wake the poll; the first time, they also
+    /// begin the sync. Off is always allowed and deletes nothing.
     pub async fn set_issue_sync(&self, by: Uuid, repo_id: Uuid, mode: IssueSync) -> Result<Repo> {
         let repos = RepoService::new(&self.db);
         let repo = repos.get(repo_id).await?;
@@ -24,14 +24,14 @@ impl Engine {
         if let Err(refused) = auth::require_owner(&self.db, by, workspace).await {
             bail!("{}", auth::describe(&refused));
         }
-        if mode == IssueSync::Inbound && !self.on_a_hub(&repo)? {
+        if mode != IssueSync::Off && !self.on_a_hub(&repo)? {
             bail!(
                 "`{}` has no remote on a code hub, so it has no issues to sync.",
                 repo.name
             );
         }
         repos.set_issue_sync(repo_id, mode).await?;
-        if mode == IssueSync::Inbound {
+        if mode != IssueSync::Off {
             HubIssueSyncService::new(&self.db)
                 .begin(repo_id, &now_rfc3339())
                 .await?;
@@ -40,9 +40,9 @@ impl Engine {
         repos.get(repo_id).await
     }
 
-    /// Why a repository's issues could not be read: that its hub is not
-    /// connected, whatever its mode, or on Inbound what the last round of the
-    /// poll met. `None` when nothing stands in the way.
+    /// Why a repository's issues could not be synced: that its hub is not
+    /// connected, whatever its mode, or unless it is Off what the last round of
+    /// the poll met. `None` when nothing stands in the way.
     pub async fn issue_sync_problem(&self, repo: &Repo) -> Result<Option<String>> {
         let login = self.hubs.get(&repo.hub)?.login(self).await?;
         if login.is_none() {
@@ -50,7 +50,7 @@ impl Engine {
                 "GitHub is not connected. Connect it in Connectors.".to_string(),
             ));
         }
-        if RepoService::new(&self.db).issue_sync(repo.id).await? != IssueSync::Inbound {
+        if RepoService::new(&self.db).issue_sync(repo.id).await? == IssueSync::Off {
             return Ok(None);
         }
         let sync = HubIssueSyncService::new(&self.db).get(repo.id).await?;
