@@ -57,14 +57,14 @@ fn the_no_repository_text_ends_through_the_tools() {
 
 /// The skill is a word-for-word copy of `skills/hulahoop/SKILL.md` in
 /// `hjkl-io/hulahoop-extensions` at commit
-/// 4ee54215bff71e8d86893e8a93df4cc58fa09f9b. A change upstream is copied
+/// b6d9d2d4413d3533c4b52d4f97730b8cdca30542. A change upstream is copied
 /// here byte for byte, and this hash with it.
 #[test]
 fn the_tools_skill_is_the_upstream_copy() {
     assert_eq!(
         db::sha256_hex(TOOLS_SKILL.as_bytes()),
-        "8f3c82cccad8ac36805f703c79a10c3f5bdb4decc88535ac94d714dd318553e7"
+        "b84985fee3eca69e8f175512a8bb0b542005f8378f61fcd534b41aeba153e8c5"
     );
-    assert_eq!(TOOLS_SKILL.len(), 2404);
+    assert_eq!(TOOLS_SKILL.len(), 9146);
     assert!(TOOLS_SKILL.starts_with("---\nname: hulahoop\n"));
 }

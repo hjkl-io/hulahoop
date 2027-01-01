@@ -1,8 +1,8 @@
-//! An agent learns from every prompt that a turn starts light and asks for
-//! build room before anything heavy; the starter house rules say so where
-//! they tell it to run the suite.
+//! An agent learns from every prompt, and from the `hulahoop` skill, that a
+//! turn starts light and asks for build room before anything heavy; the
+//! starter house rules say so where they tell it to run the suite.
 
-use super::{CONTRACT, HOUSE_RULES};
+use super::{CONTRACT, HOUSE_RULES, TOOLS_SKILL};
 
 const MCP: &str = include_str!("../../../../../docs/MCP.md");
 const DATA_MODEL: &str = include_str!("../../../../../docs/DATA-MODEL.md");
@@ -29,6 +29,21 @@ fn the_starter_house_rules_ask_for_room_before_the_suite() {
         .find(|line| line.contains("ask_for_build_room"))
         .expect("the starter house rules name ask_for_build_room");
     assert!(bullet.contains("granted"), "{bullet}");
+}
+
+#[test]
+fn the_tools_skill_asks_for_room_before_a_build() {
+    let (_, rest) = TOOLS_SKILL
+        .split_once("## Inside a Hulahoop run")
+        .expect("the skill has a section for runs");
+    let (run, _) = rest
+        .split_once("## In a person's own session")
+        .expect("the skill has a section for a person's session");
+    let line = run
+        .lines()
+        .find(|line| line.contains("`ask_for_build_room`"))
+        .expect("the skill names ask_for_build_room for a run");
+    assert!(line.contains("`granted`"), "{line}");
 }
 
 #[test]
