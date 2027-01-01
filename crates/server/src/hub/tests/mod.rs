@@ -2,8 +2,10 @@
 
 mod bare;
 mod boundary;
-mod memory;
-mod memory_world;
+mod issues;
+pub(crate) mod memory;
+pub(crate) mod memory_issues;
+pub(crate) mod memory_world;
 mod open_to_merge;
 mod registry;
 mod skips;

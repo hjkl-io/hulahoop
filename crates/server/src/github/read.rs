@@ -1,5 +1,5 @@
 //! GitHub's JSON read into the hub's shapes: pull requests, reviews, files,
-//! repositories and accounts here, checks and comments in their own modules.
+//! repositories and accounts here; checks, comments and issues in their own modules.
 //! This is the one place those JSON paths are read; the defaults are the ones the
 //! pull request code applied when it read the JSON itself.
 
@@ -10,10 +10,12 @@ use serde_json::Value;
 
 mod checks;
 mod comments;
+mod issues;
 
 pub(crate) use checks::ci_state;
 pub(super) use checks::{checks_of, note_of};
 pub(super) use comments::{line_comment_of, rest_comments, thread_comments};
+pub(super) use issues::{issue_comment_of, issue_of};
 
 /// A pull request as GitHub sent it, in a listing or read alone. Never fails:
 /// a missing field reads as its default, a missing number as 0.
@@ -89,9 +91,9 @@ pub(super) fn account_of(user: &Value) -> HubAccount {
     }
 }
 
-/// Whether GitHub's answer names the pull request's number.
-pub(super) fn has_number(pull: &Value) -> bool {
-    pull["number"].as_i64().is_some()
+/// Whether GitHub's answer names the number of a pull request or an issue.
+pub(super) fn has_number(entry: &Value) -> bool {
+    entry["number"].as_i64().is_some()
 }
 
 /// The merge methods the repository accepts, from its settings.

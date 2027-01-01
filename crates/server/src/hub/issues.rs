@@ -1,0 +1,67 @@
+//! A repository's issues and their comments, in the hub's neutral shapes, and
+//! the optional trait a hub that has them is read through.
+
+use super::HubUser;
+use anyhow::Result;
+use async_trait::async_trait;
+
+/// An issue as a hub reports it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct HubIssue {
+    /// The issue's number in its repository.
+    pub number: i64,
+    /// Its title.
+    pub title: String,
+    /// Its text; `None` when it holds no text.
+    pub body: Option<String>,
+    /// The page a person opens.
+    pub url: String,
+    /// `open` or `closed`.
+    pub state: String,
+    /// Who filed it.
+    pub author: HubUser,
+    /// When it was filed: RFC 3339, the hub's own text.
+    pub created_at: Option<String>,
+    /// When it last changed: RFC 3339, the hub's own text.
+    pub updated_at: Option<String>,
+}
+
+/// A comment on an issue.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct HubIssueComment {
+    /// The hub's name, a hyphen and the hub's own id, such as `github-812`.
+    pub id: String,
+    /// The number of the issue it is on.
+    pub issue_number: i64,
+    /// Its text.
+    pub body: String,
+    /// Who wrote it.
+    pub author: HubUser,
+    /// When it was written: RFC 3339, the hub's own text.
+    pub created_at: Option<String>,
+    /// When it last changed: RFC 3339, the hub's own text.
+    pub updated_at: Option<String>,
+}
+
+/// A hub that has issues. A caller that stops part-way through an answer
+/// carries on from the last entry it handled, which is why both answers come
+/// least recently changed first and may be cut short at the end.
+#[async_trait]
+pub trait HubIssues: Send + Sync {
+    /// The issues changed at or after `since`, or all of them for `None`,
+    /// least recently changed first. Never a pull request.
+    async fn issues_since(
+        &self,
+        owner: &str,
+        name: &str,
+        since: Option<&str>,
+    ) -> Result<Vec<HubIssue>>;
+    /// The comments changed at or after `since`, or all of them for `None`,
+    /// least recently changed first. May include comments on pull requests.
+    async fn issue_comments_since(
+        &self,
+        owner: &str,
+        name: &str,
+        since: Option<&str>,
+    ) -> Result<Vec<HubIssueComment>>;
+}

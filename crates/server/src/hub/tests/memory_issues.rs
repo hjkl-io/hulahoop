@@ -1,0 +1,173 @@
+//! The memory hub's issues and their comments. They have a clock of their own
+//! that never repeats, so "changed at or after" has one answer in a test.
+
+use super::memory::{refusal, MemoryHub, BOT};
+use crate::hub::{HubIssue, HubIssueComment, HubIssues, HubUser};
+use anyhow::Result;
+use async_trait::async_trait;
+use chrono::{DateTime, FixedOffset, SecondsFormat, TimeDelta, Utc};
+use std::collections::BTreeMap;
+use std::sync::MutexGuard;
+
+/// The issues of the memory hub, their comments, and the last moment stamped.
+#[derive(Default)]
+pub(super) struct Issues {
+    issues: BTreeMap<i64, HubIssue>,
+    comments: Vec<HubIssueComment>,
+    last: Option<DateTime<Utc>>,
+}
+
+impl Issues {
+    /// A moment strictly later than every one before it.
+    fn stamp(&mut self) -> String {
+        let now = Utc::now();
+        let next = self
+            .last
+            .map_or(now, |last| now.max(last + TimeDelta::microseconds(1)));
+        self.last = Some(next);
+        next.to_rfc3339_opts(SecondsFormat::Micros, true)
+    }
+
+    /// Changes an issue, moves its `updated_at` and answers that moment.
+    fn change(&mut self, number: i64, change: impl FnOnce(&mut HubIssue)) -> String {
+        let now = self.stamp();
+        let issue = self.issues.get_mut(&number).expect("no such issue");
+        change(issue);
+        issue.updated_at = Some(now.clone());
+        now
+    }
+}
+
+impl MemoryHub {
+    /// Files an open issue.
+    pub(crate) fn file_issue(&self, number: i64, title: &str, body: Option<&str>, author: &str) {
+        let mut held = self.held_issues();
+        let now = held.stamp();
+        let issue = HubIssue {
+            number,
+            title: title.into(),
+            body: body.map(str::to_string),
+            url: format!("memory://acme/widgets/issues/{number}"),
+            state: "open".into(),
+            author: user(author),
+            created_at: Some(now.clone()),
+            updated_at: Some(now),
+        };
+        held.issues.insert(number, issue);
+    }
+
+    /// Gives an issue a new title and text.
+    pub(crate) fn edit_issue(&self, number: i64, title: &str, body: Option<&str>) {
+        self.held_issues().change(number, |issue| {
+            issue.title = title.into();
+            issue.body = body.map(str::to_string);
+        });
+    }
+
+    /// Closes an issue.
+    pub(crate) fn close_issue(&self, number: i64) {
+        self.held_issues()
+            .change(number, |issue| issue.state = "closed".into());
+    }
+
+    /// Opens a closed issue again.
+    pub(crate) fn reopen_issue(&self, number: i64) {
+        self.held_issues()
+            .change(number, |issue| issue.state = "open".into());
+    }
+
+    /// Comments on an issue, which changes the issue too. Answers the
+    /// comment's id.
+    pub(crate) fn comment_on_issue(&self, number: i64, body: &str, author: &str) -> String {
+        let mut held = self.held_issues();
+        let now = held.change(number, |_| {});
+        let id = format!("memory-{}", held.comments.len() + 1);
+        held.comments.push(HubIssueComment {
+            id: id.clone(),
+            issue_number: number,
+            body: body.into(),
+            author: user(author),
+            created_at: Some(now.clone()),
+            updated_at: Some(now),
+        });
+        id
+    }
+
+    /// Gives a comment a new text, which changes its issue too.
+    pub(crate) fn edit_issue_comment(&self, id: &str, body: &str) {
+        let mut held = self.held_issues();
+        let at = held
+            .comments
+            .iter()
+            .position(|comment| comment.id == id)
+            .expect("no such comment");
+        let number = held.comments[at].issue_number;
+        let now = held.change(number, |_| {});
+        let comment = &mut held.comments[at];
+        comment.body = body.into();
+        comment.updated_at = Some(now);
+    }
+
+    /// A moment later than every change so far and earlier than every change
+    /// after it.
+    pub(crate) fn moment(&self) -> String {
+        self.held_issues().stamp()
+    }
+
+    fn held_issues(&self) -> MutexGuard<'_, Issues> {
+        self.1.lock().unwrap()
+    }
+}
+
+#[async_trait]
+impl HubIssues for MemoryHub {
+    async fn issues_since(&self, _: &str, _: &str, since: Option<&str>) -> Result<Vec<HubIssue>> {
+        self.log("issues_since");
+        let since = parsed("issues_since", since)?;
+        let issues = self.held_issues().issues.values().cloned().collect();
+        Ok(changed(issues, since, |issue| issue.updated_at.as_deref()))
+    }
+
+    async fn issue_comments_since(
+        &self,
+        _: &str,
+        _: &str,
+        since: Option<&str>,
+    ) -> Result<Vec<HubIssueComment>> {
+        self.log("issue_comments_since");
+        let since = parsed("issue_comments_since", since)?;
+        let comments = self.held_issues().comments.clone();
+        Ok(changed(comments, since, |comment| {
+            comment.updated_at.as_deref()
+        }))
+    }
+}
+
+fn user(login: &str) -> HubUser {
+    HubUser {
+        login: login.into(),
+        avatar_url: None,
+        bot: login == BOT,
+    }
+}
+
+/// The moment a caller asks from. One that does not read is refused.
+fn parsed(method: &str, since: Option<&str>) -> Result<Option<DateTime<FixedOffset>>> {
+    since
+        .map(DateTime::parse_from_rfc3339)
+        .transpose()
+        .map_err(|_| refusal(method, 422, "since is not a time"))
+}
+
+/// The entries changed at or after `since`, least recently changed first.
+fn changed<T>(
+    mut entries: Vec<T>,
+    since: Option<DateTime<FixedOffset>>,
+    updated_at: impl Fn(&T) -> Option<&str>,
+) -> Vec<T> {
+    let moment = |entry: &T| updated_at(entry).and_then(|at| DateTime::parse_from_rfc3339(at).ok());
+    // `None` is before every moment, so without a `since` everything is kept.
+    entries.retain(|entry| moment(entry) >= since);
+    entries.sort_by_key(moment);
+    entries
+}
