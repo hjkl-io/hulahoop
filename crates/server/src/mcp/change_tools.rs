@@ -2,7 +2,7 @@
 //! milestone, assignee, abandoning it) and that name the milestones and agents
 //! those take. Each calls the code the app's own action calls.
 
-use super::person_tools::{task, workspace};
+use super::person_tools::{task, workspace, Actor};
 use super::tools::{optional, required, Args, Kind, Tool, Type, When, TASK, WORKSPACE};
 use super::{undo, Touched};
 use crate::engine::Engine;
@@ -78,11 +78,12 @@ pub(super) static TOOLS: &[Tool] = &[
 /// Runs one of this module's tools.
 pub(super) async fn call(
     engine: &Engine,
-    user: Uuid,
+    actor: &Actor,
     tool: &str,
     args: &Args,
     touched: &mut Touched,
 ) -> Result<Value> {
+    let user = actor.user;
     match tool {
         "update_task" => {
             let issue = task(engine, user, args, touched).await?;
@@ -90,7 +91,7 @@ pub(super) async fn call(
         }
         "set_milestone" => {
             let issue = task(engine, user, args, touched).await?;
-            set_milestone(engine, issue, args, touched).await
+            set_milestone(engine, actor, issue, args, touched).await
         }
         "set_assignee" => {
             let issue = task(engine, user, args, touched).await?;
@@ -161,6 +162,7 @@ fn one_line(title: &str) -> String {
 
 async fn set_milestone(
     engine: &Engine,
+    actor: &Actor,
     issue: Issue,
     args: &Args,
     touched: &mut Touched,
@@ -169,6 +171,9 @@ async fn set_milestone(
         NONE => None,
         _ => args.id("milestone")?,
     };
+    if milestone.is_some() {
+        actor.accept_outside(engine, issue.id).await?;
+    }
     let after = engine.set_issue_milestone(issue.id, milestone).await?;
     touched.undo = Some(undo::milestone(&issue));
     Ok(json!({ "key": after.issue_key, "milestone": milestone_json(engine, &after).await? }))

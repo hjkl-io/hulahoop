@@ -206,6 +206,10 @@ answered; its Blocked remembers the status it left, where a derived Blocked
 remembers none and is not resumed by an answer on the parent. A parent a
 person cancelled stays cancelled.
 
+A parent from outside that no person has accepted stays in Backlog while its
+sub-tasks are worked, also when every one is Done. Accepting it gives it the
+status they have earned.
+
 Moving a parent by hand moves its sub-tasks, through every way in (the board,
 the list, the panel, the Inbox, `move_task` and Lumi):
 

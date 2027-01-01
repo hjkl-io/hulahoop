@@ -7,6 +7,7 @@ mod hub_issue;
 mod issue_sync;
 mod marker;
 mod notes;
+mod outside;
 mod pull_actions;
 mod release_drafts;
 mod releases;

@@ -1,11 +1,13 @@
 //! Writing a parent's derived status. A parent blocked on its own account (an
 //! open split, a planning turn's question, a failed planning run, the turn
-//! cap) and a parent a person cancelled are left alone: the first waits for
-//! its answer, the second was closed on purpose.
+//! cap), a parent a person cancelled and a parent from outside that nobody
+//! accepted are left alone: the first waits for its answer, the second was
+//! closed on purpose, and the third waits in Backlog for a person.
 
 use super::derive::{derive, Standing};
 use crate::engine::Engine;
 use crate::model::Issue;
+use crate::services::hub_issues::HubIssueService;
 use crate::services::{IssueLinkService, IssueService, SubStanding};
 use anyhow::Result;
 use chrono::Utc;
@@ -88,6 +90,14 @@ impl Engine {
     pub(crate) async fn follow_sub_tasks(&self, parent: Uuid) -> Result<()> {
         let issue = IssueService::new(&self.db).get(parent).await?;
         if issue.status_enum() == IssueStatus::Cancelled || blocked_on_its_own(&issue) {
+            return Ok(());
+        }
+        // Accepting it derives its status again (`Engine::accept_outside`).
+        if HubIssueService::new(&self.db)
+            .awaiting(parent)
+            .await?
+            .is_some()
+        {
             return Ok(());
         }
         let Some(derived) = self.derived_status(parent).await? else {

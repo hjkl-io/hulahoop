@@ -2,6 +2,7 @@
 
 use crate::engine::*;
 use crate::model::Issue;
+use crate::outside::leaves_the_line;
 use crate::services::IssueService;
 
 impl Engine {
@@ -19,6 +20,9 @@ impl Engine {
         let issue = IssueService::new(&self.db).get(issue_id).await?;
         let from = issue.status_enum();
         let to = hulahoop_core::next(from, &event).map_err(|error| anyhow!(error))?;
+        if to != from && leaves_the_line(to) {
+            self.refuse_unaccepted(&issue).await?;
+        }
         let now = Utc::now().to_rfc3339();
 
         let status_before = if to == IssueStatus::Blocked {

@@ -6,7 +6,7 @@ use uuid::Uuid;
 
 use super::remote_url_to_clone;
 use crate::engine::Engine;
-use crate::gql::{access, engine, owner_only};
+use crate::gql::{access, engine, owner_only, signed_in};
 use crate::model::*;
 use crate::services::projects::{check_color, NewProject};
 use crate::services::repos::NewRepo;
@@ -191,6 +191,9 @@ impl ProjectMutations {
         access::task(ctx, issue_id).await?;
         if let Some(milestone_id) = milestone_id {
             access::milestone(ctx, milestone_id).await?;
+            engine(ctx)
+                .accept_outside(issue_id, signed_in(ctx)?)
+                .await?;
         }
         Ok(engine(ctx)
             .set_issue_milestone(issue_id, milestone_id)

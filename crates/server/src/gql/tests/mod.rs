@@ -8,6 +8,7 @@ mod empty_repo;
 mod hub_issues;
 mod hub_schema;
 mod lumi_sources;
+mod outside;
 mod releases;
 mod repo_less;
 mod repo_settings;

@@ -8,6 +8,7 @@ use crate::engine::{priority as checked_priority, CLEANUP_MOVED};
 use crate::gql::links::SubTaskLinked;
 use crate::gql::{access, actor, engine, links, ready, signed_in};
 use crate::model::*;
+use crate::outside::leaves_the_line;
 use crate::services::issues::TextField;
 use crate::services::{
     CommentService, IssueLinkService, IssueService, ProjectService, RepoService, RunService,
@@ -221,6 +222,9 @@ impl TaskMutations {
         issue_id: Uuid,
     ) -> async_graphql::Result<Issue> {
         access::task(ctx, issue_id).await?;
+        engine(ctx)
+            .accept_outside(issue_id, signed_in(ctx)?)
+            .await?;
         Ok(Box::pin(engine(ctx).reopen_as(issue_id, actor(ctx))).await?)
     }
 
@@ -235,6 +239,11 @@ impl TaskMutations {
         access::task(ctx, issue_id).await?;
         let target = hulahoop_core::IssueStatus::parse(&status)
             .ok_or_else(|| async_graphql::Error::new(format!("`{status}` names no status")))?;
+        if leaves_the_line(target) {
+            engine(ctx)
+                .accept_outside(issue_id, signed_in(ctx)?)
+                .await?;
+        }
         Ok(Box::pin(engine(ctx).move_declared_as(issue_id, target, actor(ctx))).await?)
     }
 
@@ -246,6 +255,11 @@ impl TaskMutations {
         planned: bool,
     ) -> async_graphql::Result<Issue> {
         access::task(ctx, issue_id).await?;
+        if planned {
+            engine(ctx)
+                .accept_outside(issue_id, signed_in(ctx)?)
+                .await?;
+        }
         Ok(Box::pin(engine(ctx).plan_as(issue_id, planned, actor(ctx))).await?)
     }
 

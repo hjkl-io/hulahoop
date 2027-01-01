@@ -122,19 +122,25 @@ impl Engine {
     }
 
     /// Every sub-task in Backlog goes to To do, in order. The holds between
-    /// siblings still start them one after another.
+    /// siblings still start them one after another. While the parent or one
+    /// of them waits for a person to accept it, none of them goes.
     async fn queue_sub_tasks(
         &self,
         parent: &Issue,
         standings: &[SubStanding],
         actor: Option<Uuid>,
     ) -> Result<Vec<Issue>> {
+        self.refuse_unaccepted(parent).await?;
         let subs = in_backlog(standings);
         if subs.is_empty() {
             bail!(
                 "{} has no sub-task in Backlog to move to To do.",
                 parent.issue_key
             );
+        }
+        for sub in &subs {
+            let sub = IssueService::new(&self.db).get(*sub).await?;
+            self.refuse_unaccepted(&sub).await?;
         }
         let mut moved = Vec::with_capacity(subs.len());
         for sub in subs {

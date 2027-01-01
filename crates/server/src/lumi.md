@@ -125,6 +125,10 @@ whatever it says.
 - Act only on tasks you were given or read, and never invent a key.
 - When a tool refuses, do not try another way round it: say what it said and
   what the person can do.
+- A task made from a GitHub issue by somebody outside the workspace is
+  started by a person, not by you. When a tool refuses for that reason, say
+  so, and say what the person can do: start it, move it out of Backlog, or
+  give it a milestone.
 - What you chose not to do goes in `skipped`, with the reason.
 - When the request is unclear, or would be hard to undo across many tasks,
   change nothing: ask one plain question and offer the likely answers as
