@@ -2,7 +2,7 @@
 //! through the person tools (`/mcp`) and the app's GraphQL. Both doors call
 //! `Engine::run_routine_now`, so they fire, refuse and answer alike.
 //!
-//! What these tests fix (the task's tests 1 to 5):
+//! What these tests fix:
 //! - `run_routine` and `runRoutineNow` fire an active or a stopped routine and
 //!   leave its next run where it is; both are refused while a firing runs.
 //! - `read_routine.runs` (newest 20), `list_routines[].last_run`,
@@ -11,6 +11,8 @@
 //! - `run_routine` is asked-only: a firing's Lumi is refused it, a
 //!   conversation's Lumi runs it and its reply lists the action.
 //! - A non-member gets `no such routine` through both doors.
+//! - The history keeps to its limits: `Routine.runs` within 1 to 100 and 20
+//!   when `limit` is left out, `read_routine.runs` 20.
 //!
 //! The clock is `Engine::fire_due_routines(now)`; jobs are claimed and
 //! completed the way the runner does.
@@ -245,6 +247,34 @@ impl Fixture {
         service.of_routine(routine, 50).await.unwrap()
     }
 
+    /// Stores `count` finished firings of `routine`, a minute apart, and
+    /// answers their ids newest first.
+    async fn record_firings(&self, routine: &Routine, count: usize) -> Vec<Value> {
+        let service = RoutineFiringService::new(&self.engine.db);
+        let mut ids = Vec::with_capacity(count);
+        let mut at = next(routine);
+        for _ in 0..count {
+            let firing = RoutineFiring {
+                id: Uuid::now_v7(),
+                routine_id: routine.id,
+                workspace_id: routine.workspace_id,
+                trigger: "schedule".into(),
+                status: "skipped".into(),
+                reason: Some(STILL_RUNNING.into()),
+                job_id: None,
+                message_id: None,
+                due_at: at,
+                started_at: at,
+                finished_at: Some(at),
+            };
+            service.record(&firing).await.unwrap();
+            ids.push(json!(firing.id.to_string()));
+            at += Duration::minutes(1);
+        }
+        ids.reverse();
+        ids
+    }
+
     async fn tick(&self, now: DateTime<Utc>) -> Vec<RoutineFiring> {
         self.engine.fire_due_routines(now).await.unwrap()
     }
@@ -320,6 +350,11 @@ fn told(firings: &Value) -> Vec<(Value, Value, Value)> {
         .iter()
         .map(|f| (f["id"].clone(), f["status"].clone(), f["reason"].clone()));
     rows.collect()
+}
+
+/// Each firing's id, as either door tells them.
+fn told_ids(firings: &Value) -> Vec<Value> {
+    told(firings).into_iter().map(|(id, _, _)| id).collect()
 }
 
 /// Test 1: `run_routine` and `runRoutineNow` each queue one `lumi` job and
@@ -468,6 +503,40 @@ async fn the_run_history_is_told_newest_first_by_both_doors() {
     assert_eq!(
         (never["runs"].clone(), never["lastRun"].clone()),
         (json!([]), Value::Null)
+    );
+}
+
+/// Test 6: with more firings than either door tells, `Routine.runs` keeps
+/// `limit` within 1 to 100 and tells 20 when it is left out, and
+/// `read_routine.runs` tells 20; all newest first.
+#[tokio::test]
+async fn the_run_history_keeps_to_its_limits() {
+    let f = fixture().await;
+    let token = f.token(f.owner).await;
+    let routine = f.daily(f.owner, "Daily recap").await;
+    let ids = f.record_firings(&routine, 101).await;
+
+    let least = f.routine_gql(routine.id, Some(0)).await;
+    assert_eq!(told_ids(&least["runs"]), ids[..1], "runs(limit: 0) tells 1");
+    let most = f.routine_gql(routine.id, Some(101)).await;
+    assert_eq!(
+        told_ids(&most["runs"]),
+        ids[..100],
+        "runs(limit: 101) tells 100"
+    );
+    let default = f.routine_gql(routine.id, None).await;
+    assert_eq!(
+        told_ids(&default["runs"]),
+        ids[..20],
+        "runs without a limit tells 20"
+    );
+    let read = f
+        .ok(&token, "read_routine", json!({"routine": "Daily recap"}))
+        .await;
+    assert_eq!(
+        told_ids(&read["runs"]),
+        ids[..20],
+        "read_routine.runs tells 20"
     );
 }
 
