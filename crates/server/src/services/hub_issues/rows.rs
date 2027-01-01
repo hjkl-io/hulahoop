@@ -1,5 +1,6 @@
 //! A `hub_issues` row as the server uses it.
 
+use super::BY_HUB;
 use hulahoop_entity::hub_issues::Model;
 use uuid::Uuid;
 
@@ -29,6 +30,12 @@ impl HubIssueLink {
     /// From outside, and no person has accepted it yet.
     pub fn awaiting_acceptance(&self) -> bool {
         self.outside && self.accepted_at.is_none()
+    }
+
+    /// The login of whoever filed it, when the hub made the task and its author
+    /// is not one of the repository's own people. Acceptance does not change it.
+    pub fn from_outside(&self) -> Option<&str> {
+        (self.created_by == BY_HUB && self.outside).then_some(self.author_login.as_str())
     }
 }
 

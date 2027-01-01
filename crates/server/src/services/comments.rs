@@ -114,8 +114,8 @@ impl<'a> CommentService<'a> {
         Ok(said(rows))
     }
 
-    /// What people and Lumi wrote on a task after `since`, newest first, at most
-    /// `limit`. Agents' and the server's own comments are left out: a turn is
+    /// What people, Lumi and the hub's people wrote on a task after `since`,
+    /// newest first, at most `limit`. Agents' and the server's own comments are left out: a turn is
     /// handed these as what changed the brief.
     pub async fn from_people_since(
         &self,
@@ -125,6 +125,7 @@ impl<'a> CommentService<'a> {
     ) -> Result<Vec<Said>> {
         let people = Condition::any()
             .add(Column::AuthorType.eq("human"))
+            .add(Column::AuthorType.eq("hub"))
             .add(Column::AuthorId.eq("lumi"));
         let rows = Comments::find()
             .filter(Column::IssueId.eq(issue_id))

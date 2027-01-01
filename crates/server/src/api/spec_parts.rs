@@ -7,7 +7,12 @@ use crate::engine::Engine;
 use crate::hub::TokenUse;
 use crate::model::{Issue, Repo, Run};
 use crate::services::comments::Said;
-use crate::services::{ArtifactService, CommentService, RepoService, RunService};
+use crate::services::hub_issue_comments::HubCommentMap;
+use crate::services::hub_issues::HubIssueLink;
+use crate::services::{
+    ArtifactService, CommentService, HubIssueCommentService, HubIssueService, RepoService,
+    RunService,
+};
 use hulahoop_core::runspec::{
     CommentInput, FileInput, PlanInput, PullRequestInput, MAX_RUN_COMMENTS,
 };
@@ -192,7 +197,20 @@ pub(crate) async fn run_plan(engine: &Engine, issue_id: Uuid) -> anyhow::Result<
         }))
 }
 
-/// What people and Lumi said since the previous turn on this task started.
+/// The hub login of whoever filed the task, when they are not in the workspace.
+pub(super) async fn written_outside(
+    engine: &Engine,
+    issue_id: Uuid,
+) -> anyhow::Result<Option<String>> {
+    let link = HubIssueService::new(&engine.db).of_issue(issue_id).await?;
+    Ok(link
+        .as_ref()
+        .and_then(HubIssueLink::from_outside)
+        .map(str::to_string))
+}
+
+/// What people, Lumi and the hub's people said since the previous turn on this
+/// task started.
 /// Agent comments are left out: the parent run already hands its message
 /// over, and server notes describe the app, not the work. The most recent
 /// comments win when there are many, and they read oldest first.
@@ -207,8 +225,13 @@ pub(crate) async fn run_comments(
     let rows = CommentService::new(&engine.db)
         .from_people_since(issue_id, since.as_deref(), MAX_RUN_COMMENTS as i64)
         .await?;
+    let ids: Vec<Uuid> = rows.iter().map(|said| said.id).collect();
+    let on_hub = HubIssueCommentService::new(&engine.db)
+        .of_comments(&ids)
+        .await?;
     let mut comments = Vec::with_capacity(rows.len());
     for Said {
+        id,
         author_type,
         author_id,
         body,
@@ -222,6 +245,10 @@ pub(crate) async fn run_comments(
                 .await?,
             body,
             created_at,
+            from_outside: on_hub
+                .get(&id)
+                .and_then(HubCommentMap::from_outside)
+                .map(str::to_string),
         });
     }
     Ok(comments)

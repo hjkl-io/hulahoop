@@ -284,6 +284,7 @@ pub(super) async fn task_json(engine: &Engine, issue: &Issue) -> Result<Value> {
         }
         None => Value::Null,
     };
+    let (hub_issue, from_outside) = hub_issue_tools::task_marks(engine, issue).await?;
     let mut task = json!({
         "id": issue.id,
         "key": issue.issue_key,
@@ -296,7 +297,8 @@ pub(super) async fn task_json(engine: &Engine, issue: &Issue) -> Result<Value> {
         "project": project.map(|(id, name)| json!({ "id": id, "name": name })),
         "repository": repository,
         "pull_request": issue.pr_number.map(|number| json!({ "number": number, "url": issue.pr_url })),
-        "hub_issue": hub_issue_tools::hub_issue_json(engine, issue).await?,
+        "hub_issue": hub_issue,
+        "from_outside": from_outside,
         "plan": plan.map(|plan| json!({ "title": plan.title, "author": plan.author,
                                          "updated_at": plan.updated_at, "content": plan.content })),
         "merge_order": merge_order,
@@ -320,6 +322,8 @@ pub(super) async fn comments_json(
     let rows = CommentService::new(&engine.db)
         .since(issue_id, since)
         .await?;
+    let ids: Vec<Uuid> = rows.iter().map(|said| said.id).collect();
+    let outside = hub_issue_tools::outside_comments(engine, &ids).await?;
     let mut comments = Vec::with_capacity(rows.len());
     for Said {
         id,
@@ -339,6 +343,7 @@ pub(super) async fn comments_json(
             "pinned": pinned,
             "created_at": created_at,
             "replies_to": replies_to_comment_id,
+            "from_outside": outside.get(&id),
         }));
     }
     Ok(json!({ "comments": comments }))
