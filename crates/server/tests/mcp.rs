@@ -27,6 +27,7 @@ use tokio::net::TcpListener;
 use tokio::time;
 use uuid::Uuid;
 
+const MCP_DOCS: &str = include_str!("../../../docs/MCP.md");
 const SERVER_TOKEN: &str = "server-token-for-tests";
 
 /// In progress belongs to the Developer and the Reviewer; a review that asks
@@ -2065,6 +2066,56 @@ async fn every_call_is_recorded() {
 
 // --- Handing a run its tools -------------------------------------------------
 
+/// Backticked words of the skill that are not tools: the server's name, and
+/// arguments and values `docs/MCP.md` documents. A word is added here only
+/// when the copied skill uses it and the docs name it.
+const NOT_TOOLS: [&str; 40] = [
+    "hulahoop",
+    "approved",
+    "changes_requested",
+    "done",
+    "now",
+    "since",
+    "to",
+    "reason",
+    "granted",
+    "waiting",
+    "after",
+    "list",
+    "plan",
+    "task",
+    "title",
+    "body",
+    "seen",
+    "workspace",
+    "run",
+    "period",
+    "today",
+    "mtd",
+    "milestone",
+    "none",
+    "assignee",
+    "me",
+    "send_on",
+    "started",
+    "agent",
+    "name",
+    "prompt",
+    "every",
+    "at",
+    "repository",
+    "answer",
+    "bar",
+    "mode",
+    "as",
+    "ready",
+    "unplanned",
+];
+
+/// A run tool offered only while the task has no repository, so `tools/list`
+/// of an ordinary run, and `RUN_TOOLS`, do not hold it.
+const OFFERED_WITHOUT_A_REPOSITORY: &str = "choose_repository";
+
 /// Every tool the `hulahoop` skill tells an agent to call is one this server
 /// serves to the token the skill's section speaks of. A rename here, or a
 /// skill naming a tool that does not exist, fails this test.
@@ -2077,16 +2128,6 @@ fn the_tools_skill_names_only_tools_this_server_serves() {
     let (run, person) = rest
         .split_once("## In a person's own session")
         .expect("the skill has a section for a person's session");
-    // Backticked words that are not tools: the server's name, verdict
-    // values, and the arguments of `updates`.
-    let not_tools = [
-        "hulahoop",
-        "approved",
-        "changes_requested",
-        "done",
-        "now",
-        "since",
-    ];
     let tools_in = |text: &str| -> Vec<String> {
         text.split('`')
             .skip(1)
@@ -2097,7 +2138,7 @@ fn the_tools_skill_names_only_tools_this_server_serves() {
                         !part.is_empty() && part.chars().all(|c| c.is_ascii_lowercase())
                     })
             })
-            .filter(|word| !not_tools.contains(word))
+            .filter(|word| !NOT_TOOLS.contains(word))
             .map(str::to_string)
             .collect()
     };
@@ -2106,7 +2147,7 @@ fn the_tools_skill_names_only_tools_this_server_serves() {
     assert!(!in_run.is_empty() && !in_person.is_empty());
     for tool in &in_run {
         assert!(
-            RUN_TOOLS.contains(&tool.as_str()),
+            RUN_TOOLS.contains(&tool.as_str()) || tool == OFFERED_WITHOUT_A_REPOSITORY,
             "the skill names `{tool}` for a run, which a run token is not served"
         );
     }
@@ -2116,12 +2157,55 @@ fn the_tools_skill_names_only_tools_this_server_serves() {
             "the skill names `{tool}` for a person, which a person is not served"
         );
     }
-    for needed in ["record_verdict", "ask_question", "name_commit"] {
+    for needed in [
+        "record_verdict",
+        "ask_question",
+        "name_commit",
+        "return_task",
+        "ask_for_build_room",
+        "propose_split",
+    ] {
         assert!(
             in_run.iter().any(|tool| tool == needed),
             "the skill lacks `{needed}`"
         );
     }
+}
+
+/// `NOT_TOOLS` holds only words the skill uses, and never a tool, which it
+/// would hide from the test above.
+#[test]
+fn no_allowed_word_of_the_skill_is_unused_or_a_tool() {
+    for word in NOT_TOOLS {
+        assert!(
+            !RUN_TOOLS.contains(&word)
+                && !PERSON_TOOLS.contains(&word)
+                && word != OFFERED_WITHOUT_A_REPOSITORY,
+            "`{word}` is a tool"
+        );
+    }
+    let unused: Vec<&str> = NOT_TOOLS
+        .into_iter()
+        .filter(|word| !TOOLS_SKILL.contains(&format!("`{word}`")))
+        .collect();
+    assert!(unused.is_empty(), "the skill does not use {unused:?}");
+}
+
+/// The table under `## Person tools` in `docs/MCP.md` has a row for every
+/// tool a person is served.
+#[test]
+fn the_docs_give_every_person_tool_a_row() {
+    let (_, rest) = MCP_DOCS
+        .split_once("## Person tools")
+        .expect("the docs have a section for person tools");
+    let (table, _) = rest
+        .split_once("\n### ")
+        .expect("sub-sections follow the table");
+    let missing: Vec<&str> = PERSON_TOOLS
+        .into_iter()
+        .filter(|tool| !table.contains(&format!("\n| `{tool}` |")))
+        .collect();
+    assert!(missing.is_empty(), "docs/MCP.md has no row for {missing:?}");
 }
 
 /// The skill reaches the runner in the claim envelope, beside the run token,
