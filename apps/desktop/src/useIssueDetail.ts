@@ -17,6 +17,7 @@ const TASK_TABLES = [
   "decisions",
   "issue_links",
   "mcp_calls",
+  "hub_issues",
 ];
 
 /**

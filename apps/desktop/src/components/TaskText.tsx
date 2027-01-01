@@ -1,8 +1,16 @@
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { MarkdownView, RichText } from "./prose";
 
+/** Said on a field whose text belongs to the task's GitHub issue: the server refuses the edit. */
+const EDIT_ON_GITHUB = "Edit this on GitHub";
+
 /** The task's title, edited in place: Enter or leaving the field saves, Escape puts the old title back. */
-export function TitleField({ title, onSave }: { title: string; onSave: (title: string) => void }) {
+export function TitleField({ title, onSave, readOnly = false }: {
+  title: string;
+  onSave: (title: string) => void;
+  /** Set when GitHub owns the title. */
+  readOnly?: boolean;
+}) {
   const [draft, setDraft] = useState(title);
   const cancelled = useRef(false);
   useEffect(() => setDraft(title), [title]);
@@ -12,6 +20,7 @@ export function TitleField({ title, onSave }: { title: string; onSave: (title: s
       setDraft(title);
       return;
     }
+    if (readOnly) return;
     const next = draft.replace(/\s+/g, " ").trim();
     if (!next) setDraft(title);
     else if (next !== title) onSave(next);
@@ -21,7 +30,9 @@ export function TitleField({ title, onSave }: { title: string; onSave: (title: s
       <textarea
         aria-label="Title"
         rows={1}
-        value={draft}
+        value={readOnly ? title : draft}
+        readOnly={readOnly}
+        title={readOnly ? EDIT_ON_GITHUB : undefined}
         onChange={(event) => setDraft(event.target.value.replace(/\n/g, " "))}
         onBlur={commit}
         onKeyDown={(event) => {
@@ -56,6 +67,7 @@ export function DescriptionField({
   onDraft,
   onSave,
   marker,
+  readOnly = false,
 }: {
   body: string;
   /** The text being edited, or undefined when not editing. */
@@ -64,8 +76,10 @@ export function DescriptionField({
   onSave: (body: string) => Promise<boolean>;
   /** Shown first in the heading's tools. */
   marker?: ReactNode;
+  /** Set when GitHub owns the description; a draft kept from before is then ignored. */
+  readOnly?: boolean;
 }) {
-  const editing = draft !== undefined;
+  const editing = !readOnly && draft !== undefined;
   const [source, setSource] = useState(() => RAW_HTML.test(body));
   const [saving, setSaving] = useState(false);
   // A source edit is saved as typed; a formatted one is compared by meaning.
@@ -115,7 +129,13 @@ export function DescriptionField({
               Markdown source
             </button>
           ) : null}
-          <button type="button" className="ghost small-btn" disabled={saving} onClick={() => (editing ? void done() : start())}>
+          <button
+            type="button"
+            className="ghost small-btn"
+            disabled={saving || readOnly}
+            title={readOnly ? EDIT_ON_GITHUB : undefined}
+            onClick={() => (editing ? void done() : start())}
+          >
             {editing ? (saving ? "Saving…" : "Done") : "Edit"}
           </button>
         </div>
@@ -161,7 +181,11 @@ export function DescriptionField({
         <MarkdownView
           className="tpage-desc"
           value={body}
-          empty={<p className="dim small">No description yet. Choose Edit to add one. Markdown is supported.</p>}
+          empty={
+            <p className="dim small">
+              {readOnly ? "No description. Add one on GitHub." : "No description yet. Choose Edit to add one. Markdown is supported."}
+            </p>
+          }
         />
       )}
     </section>

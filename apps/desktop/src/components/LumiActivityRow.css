@@ -6,7 +6,8 @@
   align-items: center;
 }
 
-.act.lumi .act-b {
+.act.lumi .act-b,
+.act.gh .act-b {
   display: flex;
   flex-wrap: wrap;
   align-items: center;

@@ -1,5 +1,5 @@
 import { useId, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { gql, type Agent, type Comment, type Issue, type Run } from "../api";
+import { gql, type Agent, type Comment, type HubIssueRef, type Issue, type Run } from "../api";
 import type { LumiAction } from "../lumiApi";
 import { shownRuns, taskOfRun, useRollMode } from "../effortRoll";
 import { answerText, commentRoles, openCardComment, underTheirComments, type CommentRole } from "../questionAnswer";
@@ -10,6 +10,8 @@ import { useStoppedTurn } from "../turnApi";
 import AnswerActions from "./AnswerActions";
 import ComposerFoot from "./ComposerFoot";
 import EffortRoll from "./EffortRoll";
+import FromHubRow, { fromHubEntries } from "./FromHubRow";
+import HubComment from "./HubComment";
 import LumiActivityRow from "./LumiActivityRow";
 import type { MentionCandidate } from "./MentionEditor";
 import { MarkdownView, MentionEditor } from "./prose";
@@ -117,6 +119,7 @@ export function CommentItem({ comment, mentions, role }: { comment: Comment; men
       </QaComment>
     );
   }
+  if (comment.authorType === "hub") return <HubComment comment={comment}><ClampedMarkdown value={comment.body} mentions={mentions} /></HubComment>;
   const kind = commentKind(comment);
   const name = kind === "human" ? (comment.author === "you" ? "You" : comment.author) : comment.author;
   if (kind === "server") {
@@ -367,13 +370,13 @@ export default function Activity({
   const question = issue.comments.find((comment) => comment.id === issue.pinnedCommentId) ?? null;
   const shown = openCardComment(issue);
   const roles = useMemo(() => commentRoles(issue), [issue]);
-  const entries = useMemo(() => {
+  const entries = useMemo((): { at: string; comment?: Comment; run?: Run; lumi?: LumiAction; hub?: HubIssueRef }[] => {
     const list: { at: string; comment?: Comment; run?: Run; lumi?: LumiAction }[] = [];
     if (filter !== "runs") for (const comment of issue.comments) if (comment.id !== shown?.id) list.push({ at: comment.createdAt, comment });
     if (filter !== "runs") for (const action of issue.lumiActions ?? []) list.push({ at: action.createdAt, lumi: action });
     if (filter !== "comments") for (const run of runs) list.push({ at: run.startedAt ?? run.createdAt ?? "", run });
-    return underTheirComments(list.sort((a, b) => b.at.localeCompare(a.at)));
-  }, [issue.comments, issue.lumiActions, runs, filter, shown?.id]);
+    return [...underTheirComments(list.sort((a, b) => b.at.localeCompare(a.at))), ...fromHubEntries({ hubIssue: issue.hubIssue, createdAt: issue.createdAt }, filter === "runs")];
+  }, [issue.comments, issue.lumiActions, issue.hubIssue, issue.createdAt, runs, filter, shown?.id]);
   // Runs whose summary the agent also posted as a comment: the comment carries
   // the text — the run card only the run. A pinned question or a server note
   // from the run is not its summary.
@@ -486,7 +489,7 @@ export default function Activity({
               />
             ) : entry.lumi ? (
               <LumiActivityRow key={`l-${entry.lumi.id}`} action={entry.lumi} />
-            ) : null,
+            ) : entry.hub ? <FromHubRow key="from-hub" hub={entry.hub} at={entry.at} /> : null,
           )}
         </ol>
       ) : shown ? null : (
