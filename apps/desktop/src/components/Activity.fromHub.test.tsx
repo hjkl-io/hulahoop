@@ -1,0 +1,99 @@
+import { fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { Comment, HubIssueRef, Issue, Run } from "../api";
+
+vi.mock("../api", () => ({ addComment: vi.fn(), gql: vi.fn(), loadRunnerCapacity: vi.fn(async () => null) }));
+
+import Activity from "./Activity";
+
+// jsdom has no ResizeObserver, which a comment's fold watches.
+beforeEach(() => {
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    },
+  );
+});
+
+afterEach(() => vi.unstubAllGlobals());
+
+const hub: HubIssueRef = { number: 240, url: "https://github.com/acme/web/issues/240", authorLogin: "user", createdBy: "hub" };
+
+const comment = {
+  id: "c1",
+  author: "you",
+  authorType: "human",
+  body: "Please look.",
+  pinned: false,
+  createdAt: "2026-03-01T10:00:00Z",
+} as Comment;
+
+const run = {
+  id: "r1",
+  agentId: "a1",
+  status: "succeeded",
+  adapter: "pi",
+  flags: [],
+  tokensIn: 0,
+  tokensOut: 0,
+  createdAt: "2026-03-01T12:00:00Z",
+  startedAt: "2026-03-01T12:00:00Z",
+  finishedAt: "2026-03-01T12:01:00Z",
+} as unknown as Run;
+
+function show(over: Partial<Issue>) {
+  const issue = {
+    id: "i1",
+    status: "in_progress",
+    runs: [],
+    comments: [],
+    pinnedCommentId: null,
+    blockedBy: null,
+    createdAt: "2026-03-01T09:00:00Z",
+    ...over,
+  } as unknown as Issue;
+  render(
+    <Activity issue={issue} agents={[]} draft="" onDraft={vi.fn()} onOpenTranscript={vi.fn()} onOpenTask={vi.fn()} onChanged={vi.fn()} onError={vi.fn()} />,
+  );
+}
+
+const rows = () => [...document.querySelectorAll<HTMLElement>(".act-list > li")];
+const kinds = () => rows().map((row) => (row.classList.contains("gh") ? "hub" : row.id));
+
+describe("where a task came from, in its activity", () => {
+  it("is the oldest entry of a task GitHub created", () => {
+    show({ hubIssue: hub, comments: [comment], runs: [run] });
+    expect(kinds()).toEqual(["run-r1", "comment-c1", "hub"]);
+    expect(rows()[2].textContent).toMatch(/From GitHub\s*· created from issue #240 by @user/);
+  });
+
+  it("stays last when the task's own time is later than a comment's", () => {
+    show({ hubIssue: hub, comments: [comment], runs: [run], createdAt: "2026-03-02T00:00:00Z" });
+    expect(kinds()).toEqual(["run-r1", "comment-c1", "hub"]);
+  });
+
+  it("stands in for the empty line when nothing else happened", () => {
+    show({ hubIssue: hub });
+    expect(kinds()).toEqual(["hub"]);
+    expect(screen.queryByText(/Nothing yet/)).toBeNull();
+  });
+
+  it.each([
+    ["Hulahoop created", { ...hub, createdBy: "hulahoop" as const }],
+    ["has no issue", null],
+  ])("is absent for a task that %s", (_case, hubIssue) => {
+    show({ hubIssue, comments: [comment], runs: [run] });
+    expect(kinds()).toEqual(["run-r1", "comment-c1"]);
+  });
+
+  it("shows under Comments and not under Agent runs", () => {
+    show({ hubIssue: hub, comments: [comment], runs: [run] });
+    fireEvent.click(screen.getByRole("button", { name: "Comments" }));
+    expect(kinds()).toEqual(["comment-c1", "hub"]);
+    fireEvent.click(screen.getByRole("button", { name: "Agent runs" }));
+    expect(kinds()).toEqual(["run-r1"]);
+  });
+});

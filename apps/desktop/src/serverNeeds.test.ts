@@ -33,6 +33,14 @@ describe("the committed serverNeeds.json", () => {
     expect(needs.subscription.workspaceChanges.types).toEqual(["UUID"]);
   });
 
+  it("names a task's GitHub issue, in the lists and on the open task", () => {
+    const { query } = JSON.parse(readFileSync(join(src, "serverNeeds.json"), "utf8"));
+    const link = { fields: { number: {}, url: {}, authorLogin: {}, createdBy: {} } };
+    expect(query.issues.fields.hubIssue).toEqual(link);
+    expect(query.issue.fields.hubIssue).toEqual(link);
+    expect(query.issue.fields.createdAt).toEqual({});
+  });
+
   it("is not changed by the introspection request the app sends to compare", () => {
     const text = readFileSync(join(src, "serverNeeds.json"), "utf8");
     expect(text).not.toContain("__schema");
