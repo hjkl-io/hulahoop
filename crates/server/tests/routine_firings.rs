@@ -31,6 +31,7 @@ const NO_HARNESS: &str = "Lumi has no harness yet. Pick one under Settings → W
 const NOT_MEMBER: &str =
     "Amy is no longer a member of this workspace, and the routine acts for them";
 const UNCLAIMED: &str = "no runner picked the routine up within 30 minutes";
+const NEVER_QUEUED: &str = "the server stopped before the routine's job was queued";
 const EMPTY: &str = "Lumi answered with nothing";
 
 /// "Local" with its owner Rosa Park, a member Amy, a project with a
@@ -528,4 +529,47 @@ async fn an_unclaimed_firing_expires_and_an_empty_reply_fails() {
     let latest = f.firings(routine.id).await;
     assert_eq!(statuses(&latest[..1]), [("failed", Some(EMPTY))]);
     assert!(f.reports().await.is_empty());
+}
+
+/// A firing names its job before the job is queued, so a server that stops in
+/// between leaves a firing with no job. It is failed after 30 minutes, and the
+/// routine fires again at its next time.
+#[tokio::test]
+async fn a_firing_whose_job_was_never_queued_is_failed() {
+    let f = fixture().await;
+    let routine = f.daily(f.owner, "Daily recap").await;
+    let first = next(&routine);
+    f.tick(first).await;
+    let job = f.firings(routine.id).await[0].job_id.unwrap();
+    exec(&f.engine.db, "delete from runner_jobs where id = ?", &[job]).await;
+    f.tick(first + Duration::minutes(31)).await;
+    assert_eq!(
+        statuses(&f.firings(routine.id).await),
+        [("failed", Some(NEVER_QUEUED))]
+    );
+
+    f.tick(first + Duration::days(1)).await;
+    assert!(f.claim().await.is_some(), "the routine is not blocked");
+}
+
+/// A firing whose job a runner claimed is still running after 30 minutes: the
+/// job ends it, and its reply still posts the report.
+#[tokio::test]
+async fn a_claimed_firing_is_left_to_its_job() {
+    let f = fixture().await;
+    let routine = f.daily(f.owner, "Daily recap").await;
+    let first = next(&routine);
+    f.tick(first).await;
+    let job = f.claim().await.expect("the firing queued a job");
+    f.tick(first + Duration::minutes(31)).await;
+    assert_eq!(statuses(&f.firings(routine.id).await), [("running", None)]);
+    let row = RunnerJobService::new(&f.engine.db)
+        .get(job.id)
+        .await
+        .unwrap();
+    assert_eq!(row.status, "running");
+
+    f.reply(job.id, "Five tasks moved.").await;
+    assert_eq!(statuses(&f.firings(routine.id).await), [("sent", None)]);
+    assert_eq!(f.reports().await.len(), 1);
 }
