@@ -25,6 +25,8 @@ pub struct HubIssueLink {
     /// sent.
     pub text_seen: String,
     pub hub_updated_at: Option<String>,
+    /// The hub milestone Hulahoop last attached.
+    pub milestone_number: Option<i64>,
     pub created_at: String,
 }
 
@@ -56,6 +58,7 @@ impl From<Model> for HubIssueLink {
             state: row.state,
             text_seen: row.text_seen,
             hub_updated_at: row.hub_updated_at,
+            milestone_number: row.milestone_number,
             created_at: row.created_at,
         }
     }

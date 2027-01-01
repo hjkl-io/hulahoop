@@ -38,6 +38,8 @@ pub struct NewLink<'a> {
     /// sent.
     pub text_seen: &'a str,
     pub hub_updated_at: Option<&'a str>,
+    /// The hub milestone Hulahoop attached it to.
+    pub milestone_number: Option<i64>,
 }
 
 /// From outside, and no person has accepted it yet.
@@ -75,6 +77,7 @@ impl<'a> HubIssueService<'a> {
             text_seen: Set(new.text_seen.to_string()),
             hub_updated_at: Set(new.hub_updated_at.map(str::to_string)),
             created_at: Set(now_rfc3339()),
+            milestone_number: Set(new.milestone_number),
         };
         HubIssues::insert(row)
             .exec_without_returning(connection)
@@ -114,11 +117,10 @@ impl<'a> HubIssueService<'a> {
         Ok(row.map(HubIssueLink::from))
     }
 
-    /// The links of the issues Hulahoop published to this repository, by number.
-    pub async fn published_in(&self, repo_id: Uuid) -> Result<Vec<HubIssueLink>> {
+    /// Every link of this repository, by number.
+    pub async fn in_repo(&self, repo_id: Uuid) -> Result<Vec<HubIssueLink>> {
         let rows = HubIssues::find()
             .filter(Column::RepoId.eq(repo_id))
-            .filter(Column::CreatedBy.eq(BY_HULAHOOP))
             .order_by_asc(Column::Number)
             .all(&self.db.orm)
             .await?;
@@ -135,6 +137,24 @@ impl<'a> HubIssueService<'a> {
     ) -> Result<()> {
         let mut update = HubIssues::update_many()
             .col_expr(Column::TextSeen, Expr::val(text_seen))
+            .filter(Column::IssueId.eq(issue_id));
+        if let Some(at) = hub_updated_at {
+            update = update.col_expr(Column::HubUpdatedAt, Expr::val(at));
+        }
+        update.exec(&self.db.orm).await?;
+        Ok(())
+    }
+
+    /// Records the hub milestone the issue was attached to, `None` for none.
+    /// `hub_updated_at` is left alone for `None`.
+    pub async fn set_milestone(
+        &self,
+        issue_id: Uuid,
+        number: Option<i64>,
+        hub_updated_at: Option<&str>,
+    ) -> Result<()> {
+        let mut update = HubIssues::update_many()
+            .col_expr(Column::MilestoneNumber, Expr::val(number))
             .filter(Column::IssueId.eq(issue_id));
         if let Some(at) = hub_updated_at {
             update = update.col_expr(Column::HubUpdatedAt, Expr::val(at));

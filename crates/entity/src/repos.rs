@@ -61,6 +61,8 @@ pub enum Relation {
     HubIssueSyncs,
     #[sea_orm(has_many = "super::hub_issues::Entity")]
     HubIssues,
+    #[sea_orm(has_many = "super::hub_milestones::Entity")]
+    HubMilestones,
     #[sea_orm(has_many = "super::issue_repo_choices::Entity")]
     IssueRepoChoices,
     #[sea_orm(
@@ -126,6 +128,12 @@ impl Related<super::hub_issue_syncs::Entity> for Entity {
 impl Related<super::hub_issues::Entity> for Entity {
     fn to() -> RelationDef {
         Relation::HubIssues.def()
+    }
+}
+
+impl Related<super::hub_milestones::Entity> for Entity {
+    fn to() -> RelationDef {
+        Relation::HubMilestones.def()
     }
 }
 
@@ -225,6 +233,15 @@ impl Related<super::agents::Entity> for Entity {
     }
     fn via() -> Option<RelationDef> {
         Some(super::agent_preflight::Relation::Repos.def().rev())
+    }
+}
+
+impl Related<super::milestones::Entity> for Entity {
+    fn to() -> RelationDef {
+        super::hub_milestones::Relation::Milestones.def()
+    }
+    fn via() -> Option<RelationDef> {
+        Some(super::hub_milestones::Relation::Repos.def().rev())
     }
 }
 

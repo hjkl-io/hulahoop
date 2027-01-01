@@ -247,7 +247,7 @@ pub(super) fn parsed(text: Option<&str>) -> Option<DateTime<FixedOffset>> {
 }
 
 /// The repository as a problem names it.
-fn shown_name(repo: &Repo) -> String {
+pub(super) fn shown_name(repo: &Repo) -> String {
     repo.full_name().unwrap_or_else(|| repo.name.clone())
 }
 

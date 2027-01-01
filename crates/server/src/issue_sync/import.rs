@@ -89,7 +89,8 @@ impl Engine {
         }
         // What the hub holds, so that an edit made since is still sent.
         let hash = text_hash(&issue.title, body);
-        HubIssueService::link_in(&self.db.orm, own_link(round, task_id, issue, &hash)).await
+        let link = own_link(round, task_id, issue, &hash, issue.milestone);
+        HubIssueService::link_in(&self.db.orm, link).await
     }
 
     /// Takes over what changed on the hub. The task's status is never moved,
@@ -161,6 +162,8 @@ impl Engine {
             state: &issue.state,
             text_seen: &text_hash(&issue.title, body),
             hub_updated_at: issue.updated_at.as_deref(),
+            // One somebody chose on the hub is not Hulahoop's to take off.
+            milestone_number: None,
         };
         HubIssueService::link_in(&tx, link).await?;
         tx.commit().await?;
