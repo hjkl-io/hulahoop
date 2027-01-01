@@ -31,6 +31,9 @@ const CREDENTIAL_PLACES: [&str; 14] = [
 /// Where homes are kept, for a machine whose home the runner does not know.
 const USUAL_HOMES: [&str; 3] = ["/home", "/Users", "/root"];
 
+/// Where a person changes a recorded folder, as far as the app has a place for it.
+const REMEDY: &str = "An owner removes it, or adds the right one, in the Inbox, on a task of this repository that is waiting for a tool folder. While no task is waiting, the app has no place to change it.";
+
 /// A tool folder a run may read: canonical, with its PATH entries resolved.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) struct Accepted {
@@ -57,7 +60,7 @@ pub(super) fn check(folder: &ToolFolder, machine: &Machine) -> Result<Accepted> 
                 .filter(|inside| inside.is_dir() && inside.starts_with(&path))
                 .ok_or_else(|| {
                     anyhow!(
-                        "This repository records the tool folder `{}`, whose entry on PATH `{entry}` is not a folder inside it. Correct it in the repository's row.",
+                        "This repository records the tool folder `{}`, whose entry on PATH `{entry}` is not a folder inside it. {REMEDY}",
                         folder.path.display()
                     )
                 })
@@ -71,7 +74,7 @@ pub(super) fn check(folder: &ToolFolder, machine: &Machine) -> Result<Accepted> 
 
 fn refusal(path: &Path, reason: &str) -> Error {
     anyhow!(
-        "This repository records the tool folder `{}`, which {reason}. Correct it in the repository's row.",
+        "This repository records the tool folder `{}`, which {reason}. {REMEDY}",
         path.display()
     )
 }

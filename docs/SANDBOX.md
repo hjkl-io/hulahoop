@@ -119,7 +119,9 @@ one, or one that holds one: `~/.ssh`, `~/.gnupg`, `~/.aws`, `~/.azure`,
 `~/.password-store`, `~/.local/share/keyrings`, `~/Library/Keychains`,
 `~/.pi`, `~/.claude`, `~/.codex`. With no home known, every folder under
 `/home`, `/Users` and `/root` is refused. A link is followed before the check.
-A refused folder fails the run before setup, naming the folder and why. The
+A refused folder fails the run before setup, naming the folder and why. An
+owner removes it or adds the right one in the Inbox, on a task of that
+repository waiting for a folder; the app has no other place for it yet. The
 list is not complete (a token can sit anywhere, `~/.cargo/credentials.toml`
 for one): a person's approval of each folder is the real gate.
 
