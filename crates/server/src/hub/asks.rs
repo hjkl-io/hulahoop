@@ -1,5 +1,5 @@
-//! What a caller hands a hub: the review it writes and the use it wants a
-//! token for. What a hub answers is in `types.rs`.
+//! What a caller hands a hub: the review or the issue it writes and the use it
+//! wants a token for. What a hub answers is in `types.rs`.
 
 /// A review to submit on a pull request, with its line comments.
 #[derive(Debug, Clone, Copy)]
@@ -23,6 +23,29 @@ pub struct NewLineComment<'a> {
     pub side: &'a str,
     /// What the comment says.
     pub body: &'a str,
+}
+
+/// An issue to file.
+#[derive(Debug, Clone, Copy)]
+pub struct NewIssue<'a> {
+    /// Its title.
+    pub title: &'a str,
+    /// Its text.
+    pub body: &'a str,
+    /// The number of the milestone to put it in.
+    pub milestone: Option<i64>,
+}
+
+/// What to change on an issue. `None` keeps a field as it is.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct IssueChange<'a> {
+    /// The new title.
+    pub title: Option<&'a str>,
+    /// The new text.
+    pub body: Option<&'a str>,
+    /// The number of the milestone to put it in; `Some(None)` takes it out of
+    /// the one it is in.
+    pub milestone: Option<Option<i64>>,
 }
 
 /// What a repository token is for, which decides how much it may do.

@@ -5,8 +5,8 @@
 use super::Github;
 use crate::hub::{
     CheckDetails, CiRun, FailedRun, Hub, HubAccount, HubChecks, HubFile, HubIssue, HubIssueComment,
-    HubIssues, HubLineComment, HubPull, HubRepoInfo, HubReview, MergeHow, NewReview,
-    ReviewerRequests,
+    HubIssues, HubLineComment, HubMilestone, HubPull, HubRepoInfo, HubReview, IssueChange,
+    MergeHow, NewIssue, NewReview, ReviewerRequests,
 };
 use anyhow::Result;
 use async_trait::async_trait;
@@ -194,5 +194,42 @@ impl HubIssues for Github {
         since: Option<&str>,
     ) -> Result<Vec<HubIssueComment>> {
         Github::issue_comments_since(self, owner, name, since).await
+    }
+
+    async fn create_issue(
+        &self,
+        owner: &str,
+        name: &str,
+        issue: &NewIssue<'_>,
+    ) -> Result<HubIssue> {
+        Github::create_issue(self, owner, name, issue).await
+    }
+
+    async fn change_issue(
+        &self,
+        owner: &str,
+        name: &str,
+        number: i64,
+        change: &IssueChange<'_>,
+    ) -> Result<HubIssue> {
+        Github::change_issue(self, owner, name, number, change).await
+    }
+
+    async fn milestones(&self, owner: &str, name: &str) -> Result<Vec<HubMilestone>> {
+        Github::milestones(self, owner, name).await
+    }
+
+    async fn create_milestone(&self, owner: &str, name: &str, title: &str) -> Result<HubMilestone> {
+        Github::create_milestone(self, owner, name, title).await
+    }
+
+    async fn rename_milestone(
+        &self,
+        owner: &str,
+        name: &str,
+        number: i64,
+        title: &str,
+    ) -> Result<HubMilestone> {
+        Github::rename_milestone(self, owner, name, number, title).await
     }
 }

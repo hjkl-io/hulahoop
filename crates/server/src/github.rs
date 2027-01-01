@@ -12,6 +12,7 @@ mod app_token;
 mod client;
 mod client_checks;
 mod client_comments;
+mod client_issue_writes;
 mod client_issues;
 mod client_pulls;
 mod commits;
@@ -80,3 +81,7 @@ mod kind_tests;
 #[cfg(test)]
 #[path = "github/tests/issues_tests.rs"]
 mod issues_tests;
+
+#[cfg(test)]
+#[path = "github/tests/issue_writes_tests.rs"]
+mod issue_writes_tests;
