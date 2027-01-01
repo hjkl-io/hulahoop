@@ -840,6 +840,7 @@ with a request for the id.
 | `update_routine` | **`routine`**, `name`, `prompt`, `every`, `at`, `weekday`, `workspace` | the routine; below |
 | `stop_routine` | **`routine`**, `workspace` | the routine; below |
 | `start_routine` | **`routine`**, `workspace` | the routine; below |
+| `run_routine` | **`routine`**, `workspace` | the firing; below |
 | `delete_routine` | **`routine`**, `workspace` | `{"deleted": <name>}`; below |
 | `set_time_zone` | **`time_zone`**, `workspace` | `{"time_zone", "routines": [{"name", "next_run"}]}`; below |
 | `plan_again` | **`task`** | `{"key", "run", "agent", "status"}`; runs the planning turn again on a parent, by the agent that proposed its split when it is still there. Refused for a task without sub-tasks, a finished one, one with a live run, or one with an open split |
