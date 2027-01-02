@@ -46,12 +46,13 @@ describe("issue sync in the api", () => {
     expect(bodies[0].variables.repos).toEqual([{ name: "web", remoteUrl: "/srv/web", baseBookmark: "main" }]);
   });
 
-  it("reads each repository's mode and its problem", async () => {
+  it("reads each repository's mode, its problem and the problem's kind", async () => {
     await api.loadWorkspace("w1").catch(() => undefined);
     const projects = bodies.find((body) => body.query.includes("projects(workspaceId"));
     expect(projects, "the projects query was sent").toBeDefined();
     const repos = projects!.query.slice(projects!.query.indexOf("repos {"));
     expect(repos).toMatch(/\bissueSync\b/);
     expect(repos).toMatch(/\bissueSyncProblem\b/);
+    expect(repos).toMatch(/\bissueSyncProblemKind\b/);
   });
 });

@@ -1,5 +1,13 @@
 import { connect, gql } from "./core";
 
+/** The milestone on one repository's GitHub that a milestone is. */
+export interface HubMilestoneRef {
+  /** The repository's name. */
+  repository: string;
+  number: number;
+  url: string;
+}
+
 export interface Milestone {
   id: string;
   projectId: string | null;
@@ -8,6 +16,8 @@ export interface Milestone {
   status: string;
   targetDate: string | null;
   createdAt: string;
+  /** Where it is on GitHub, oldest first; empty for one that was never sent. */
+  hubMilestones?: HubMilestoneRef[];
 }
 
 export interface Artifact {
@@ -41,7 +51,7 @@ export async function deleteArtifact(id: string): Promise<boolean> {
   return data.deleteArtifact;
 }
 
-export const MILESTONE_FIELDS = `id projectId title body status targetDate createdAt`;
+export const MILESTONE_FIELDS = `id projectId title body status targetDate createdAt hubMilestones { repository number url }`;
 
 export async function loadMilestones(workspaceId: string): Promise<Milestone[]> {
   const data = await gql<{ milestones: Milestone[] }>(

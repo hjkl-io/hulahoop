@@ -116,7 +116,7 @@ export {
   fetchArtifactBlob,
   downloadArtifact,
 } from "./api/artifacts";
-export type { Milestone, Artifact, ArtifactFile } from "./api/artifacts";
+export type { HubMilestoneRef, Milestone, Artifact, ArtifactFile } from "./api/artifacts";
 export { loadCostReport, saveCostSettings, saveCostPlan } from "./api/cost";
 export type { CostTotals, CostCohort, CostReport } from "./api/cost";
 export { CONNECTION_FIELDS, loadConnections, setConnectorPlan, loadDecisionSetup, setDecisionSource,

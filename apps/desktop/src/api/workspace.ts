@@ -24,10 +24,12 @@ export interface Repo {
   fullName?: string | null;
   /** Why its newest finished fetch failed; null when it did not; absent where not loaded. */
   fetchProblem?: string | null;
-  /** How its issues are synced, `off` or `inbound`; absent where not loaded. */
+  /** How its issues are synced, `off`, `two_way` or `inbound`; absent where not loaded. */
   issueSync?: string;
-  /** Why its issues could not be read, whatever `issueSync` is; null when nothing stands in the way. */
+  /** Why its issues could not be synced, whatever `issueSync` is; null when nothing stands in the way. */
   issueSyncProblem?: string | null;
+  /** `issues_write` when that problem is the missing Issues write permission; null otherwise. */
+  issueSyncProblemKind?: string | null;
 }
 
 export interface Agent {
@@ -93,7 +95,7 @@ export async function loadWorkspace(workspaceId?: string | null): Promise<Worksp
     data.workspaces.find((entry) => entry.id === workspaceId) ?? data.workspaces[0];
   if (!workspace) throw new Error("the server has no workspace yet");
   const projects = await gql<{ projects: Project[] }>(
-    `query ($id: UUID!) { projects(workspaceId: $id) { id name prefix color repos { id name remoteUrl vcs baseBookmark contractVersion fetchedAt description unlinkRefusal baseEmpty fullName fetchProblem issueSync issueSyncProblem toolFolders { id path onPath why state askedBy issueKey decidedBy createdAt decidedAt } } } }`,
+    `query ($id: UUID!) { projects(workspaceId: $id) { id name prefix color repos { id name remoteUrl vcs baseBookmark contractVersion fetchedAt description unlinkRefusal baseEmpty fullName fetchProblem issueSync issueSyncProblem issueSyncProblemKind toolFolders { id path onPath why state askedBy issueKey decidedBy createdAt decidedAt } } } }`,
     { id: workspace.id },
   );
   const agents = await gql<{ agents: Agent[] }>(
@@ -253,7 +255,7 @@ export async function setBaseBookmark(id: string, bookmark: string): Promise<voi
   });
 }
 
-/** Stores how a repository's issues are synced: `off` or `inbound`. */
+/** Stores how a repository's issues are synced: `off`, `two_way` or `inbound`. */
 export async function setRepoIssueSync(id: string, mode: string): Promise<void> {
   await gql(`mutation ($id: UUID!, $mode: String!) { setRepoIssueSync(id: $id, mode: $mode) { id } }`, { id, mode });
 }

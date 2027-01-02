@@ -1,7 +1,7 @@
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import type { Issue, Milestone } from "../api";
+import { MILESTONE_FIELDS, type Issue, type Milestone } from "../api";
 
 vi.mock("../api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../api")>()),
@@ -136,6 +136,26 @@ describe("Milestone detail description", () => {
     expect(link?.getAttribute("href")).toBe("https://example.com/notes");
     expect(view.textContent).not.toContain("##");
     expect(view.textContent).not.toContain("**");
+  });
+});
+
+describe("Milestone detail on GitHub", () => {
+  const LINE = /Synced to GitHub as a milestone on/;
+
+  it("names the repositories the milestone is on", () => {
+    const url = "https://github.com/acme/widgets/milestone/3";
+    setup([milestone({ hubMilestones: [{ repository: "widgets", number: 3, url }] })]);
+    expect(screen.getByText(LINE).textContent).toBe("Synced to GitHub as a milestone on widgets");
+    expect(screen.getByRole("link", { name: "widgets" }).getAttribute("href")).toBe(url);
+  });
+
+  it("has no such line for a milestone that is on none", () => {
+    setup([milestone({ hubMilestones: [] })]);
+    expect(screen.queryByText(LINE)).toBeNull();
+  });
+
+  it("reads them with every milestone", () => {
+    expect(MILESTONE_FIELDS).toMatch(/\bhubMilestones \{ repository number url \}/);
   });
 });
 

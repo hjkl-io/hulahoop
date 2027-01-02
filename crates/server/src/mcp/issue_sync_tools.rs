@@ -12,16 +12,16 @@ use serde_json::{json, Value};
 use uuid::Uuid;
 
 /// The modes a person can choose, as [`IssueSync::as_str`] writes them.
-const MODES: [&str; 2] = ["off", "inbound"];
+const MODES: [&str; 3] = ["off", "two_way", "inbound"];
 
 pub(super) static TOOLS: &[Tool] = &[Tool {
     name: "set_issue_sync",
     kind: Kind::Person,
     when: When::Always,
-    about: "Set how a repository's issues are synced, as \"Sync issues\" in the project dialog does. `inbound`: once the sync runs, new issues on the repository's hub become Backlog tasks, and nothing goes back to GitHub. `off`: nothing comes in; tasks keep their links to their issues. Only an owner may set it, and `inbound` needs a repository with a remote on a code hub. `list_projects` gives each repository's id and its mode now.",
+    about: "Set how a repository's issues are synced, as \"Sync issues\" in the project dialog does. `inbound`: once the sync runs, new issues on the repository's hub become Backlog tasks, and nothing goes back to GitHub. `two_way`: as `inbound`, and tasks in a milestone become issues on the repository's hub, with their milestones; a task without a milestone is never sent. `off`: nothing comes in; tasks keep their links to their issues. Only an owner may set it, and `inbound` and `two_way` need a repository with a remote on a code hub. `list_projects` gives each repository's id and its mode now.",
     params: &[
         required("repository", Type::Text, "The repository's id."),
-        required("mode", Type::OneOf(&MODES), "off or inbound."),
+        required("mode", Type::OneOf(&MODES), "off, two_way or inbound."),
     ],
 }];
 

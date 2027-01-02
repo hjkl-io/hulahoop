@@ -2942,6 +2942,7 @@
             "url": {}
           }
         },
+        "hubIssueHint": {},
         "id": {},
         "key": {},
         "lumiActions": {
@@ -3480,6 +3481,13 @@
       "fields": {
         "body": {},
         "createdAt": {},
+        "hubMilestones": {
+          "fields": {
+            "number": {},
+            "repository": {},
+            "url": {}
+          }
+        },
         "id": {},
         "projectId": {},
         "status": {},
@@ -3558,6 +3566,7 @@
             "id": {},
             "issueSync": {},
             "issueSyncProblem": {},
+            "issueSyncProblemKind": {},
             "name": {},
             "remoteUrl": {},
             "toolFolders": {

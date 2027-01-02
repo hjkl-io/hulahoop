@@ -17,7 +17,7 @@ import {
 } from "../api";
 import Icon from "../Icon";
 import { deriveKey, firstUnusedColor, PROJECT_COLORS, validateKey } from "../projectStats";
-import { isLinked, linkedCount, linkOrRestore, restoreAt, syncChanges, unlinkAt, withCreatedIds, type DraftRepo } from "../repoLinks";
+import { isLinked, linkedCount, linkOrRestore, restoreAt, syncChanges, syncProps, unlinkAt, withCreatedIds, type DraftRepo } from "../repoLinks";
 import { githubRepoEmpty } from "../repoState";
 import { closeModal } from "../useModal";
 import { RepoIssueSync, RepoIssueSyncHint } from "./RepoIssueSync";
@@ -344,10 +344,7 @@ function RepoLinker({
 
   /** The repository as the server has it; one linked in this dialog has none until Save. */
   const storedOf = (repo: DraftRepo) => self?.repos.find((entry) => entry.id === repo.id);
-  const syncOf = (repo: DraftRepo) => {
-    const stored = storedOf(repo);
-    return { mode: repo.issueSync, saved: stored?.issueSync ?? "off", problem: stored?.issueSyncProblem };
-  };
+  const syncOf = (repo: DraftRepo) => syncProps(repo, storedOf(repo));
 
   async function fetchBase(id: string) {
     setFetchState("Fetching…");

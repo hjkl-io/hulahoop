@@ -146,7 +146,7 @@ export default function Properties({
         )}
         <TaskPullRequest pullRequest={issue.pullRequest} onDone={(said) => void run("pull request", async () => undefined, said)} />
       </dd>
-      <HubIssueProperty hubIssue={issue.hubIssue} />
+      <HubIssueProperty hubIssue={issue.hubIssue} hint={issue.hubIssueHint} />
       <ReleasedIn release={release} onOpen={(target) => { requestRelease(target); onOpenRelease?.(); }} />
 
       {issue.currentRun ? (

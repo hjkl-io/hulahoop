@@ -139,3 +139,41 @@ async fn a_row_goes_with_its_milestone_and_with_its_repository() {
         .unwrap();
     assert_eq!(left, [other_repo]);
 }
+
+#[tokio::test]
+async fn a_milestones_repositories_are_read_oldest_first_by_name() {
+    let (db, workspace) = TestDb::new("hub-milestones-of").await;
+    let first = repository(&db, workspace).await;
+    let second = repository(&db, workspace).await;
+    let beta = milestone(&db, workspace, "Beta").await;
+    let gamma = milestone(&db, workspace, "Gamma").await;
+    let service = HubMilestoneService::new(&db);
+    for row in [sent(beta, first, 3), sent(beta, second, 9)] {
+        service.link(row).await.unwrap();
+    }
+    for (repo, name, sent_at) in [
+        (first, "late", "2026-02-02T00:00:00Z"),
+        (second, "early", "2026-01-01T00:00:00Z"),
+    ] {
+        sqlx::query("update repos set name = ? where id = ?")
+            .bind(name)
+            .bind(repo)
+            .execute(&db.pool)
+            .await
+            .unwrap();
+        sqlx::query("update hub_milestones set created_at = ? where repo_id = ?")
+            .bind(sent_at)
+            .bind(repo)
+            .execute(&db.pool)
+            .await
+            .unwrap();
+    }
+
+    let rows = service.of_milestone(beta).await.unwrap();
+    let read: Vec<(i64, &str)> = rows
+        .iter()
+        .map(|(link, name)| (link.number, name.as_str()))
+        .collect();
+    assert_eq!(read, [(9, "early"), (3, "late")]);
+    assert!(service.of_milestone(gamma).await.unwrap().is_empty());
+}

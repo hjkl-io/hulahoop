@@ -6,6 +6,7 @@ import { FALLBACK_COLUMNS, isDoneStatus, type Column } from "../components/TaskB
 import LinkTasksDialog from "../components/LinkTasksDialog";
 import ActiveAllSeg from "../components/ActiveAllSeg";
 import NewMilestoneDialog from "../components/NewMilestoneDialog";
+import MilestoneOnHub from "../components/MilestoneOnHub";
 import MilestoneReleases from "../components/MilestoneReleases";
 import DetailPane from "../components/DetailPane";
 import { useDetailPane } from "../detailPane";
@@ -387,6 +388,7 @@ function Detail({
         {state.left} · {where}
       </p>
       {milestone.body && <MarkdownView className="ms-body" value={milestone.body} mentions={[]} />}
+      <MilestoneOnHub hubMilestones={milestone.hubMilestones} />
 
       <div className="od-stack tight ms-progress">
         <span className="od-row">

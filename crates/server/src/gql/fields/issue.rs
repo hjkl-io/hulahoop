@@ -11,6 +11,7 @@ use crate::gql::{
     comment_resume, engine, hub_issues, links, lumi, lumi_questions, proposals, pull_upkeep,
     send_on, splits, stuck, turn_readings,
 };
+use crate::issue_sync::Hint;
 use crate::model::*;
 use crate::pulls::PullRequest;
 use crate::repo_choice::RepoChoice;
@@ -231,6 +232,17 @@ impl Issue {
             return Ok(None);
         };
         Ok(MilestoneService::new(&engine(ctx).db).find(id).await?)
+    }
+
+    /// Why the task is not an issue on its hub: `no_milestone`, `next_sync`,
+    /// `inbound_only` or `no_repository`. Null when it is one, or when there
+    /// is nothing to say. Not batched: ask it for one task, not for a list.
+    async fn hub_issue_hint(
+        &self,
+        ctx: &Context<'_>,
+    ) -> async_graphql::Result<Option<&'static str>> {
+        let hint = engine(ctx).hub_issue_hint(self).await?;
+        Ok(hint.map(Hint::as_str))
     }
 
     /// What the task waits for, read from the agent's question. Shown where a

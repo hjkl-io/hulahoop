@@ -1,11 +1,12 @@
-//! Acceptance tests for "Sync issues, Off or Inbound only, on each repository
-//! row": the stored mode as GraphQL gives and sets it.
+//! Acceptance tests for "Sync issues" on each repository row: the stored mode as GraphQL gives and sets it.
 //!
 //! The contract these tests fix:
 //! - `Repo.issueSync` is `off` until an owner sets it with
 //!   `setRepoIssueSync(id, mode)`, which answers the repository.
-//! - `two_way` and any unknown word are refused, each with its own sentence.
-//! - Inbound needs a remote the repository's hub can read; Off never does.
+//! - The modes are `off`, `two_way` and `inbound`; any other word is refused
+//!   with a sentence that names them.
+//! - Two-way and Inbound need a remote the repository's hub can read; Off
+//!   never does.
 //! - `Repo.issueSyncProblem` says when the hub has no login, whatever the mode.
 //! - A refused call changes nothing.
 
@@ -214,39 +215,55 @@ async fn the_owner_sets_inbound_on_a_repository_that_started_off() {
 }
 
 #[tokio::test]
-async fn someone_who_is_not_the_owner_is_refused() {
+async fn the_owner_sets_two_way_and_back() {
     let f = fixture().await;
-    let member = f.member().await;
+    for mode in ["two_way", "inbound", "two_way", "off"] {
+        assert_eq!(f.set(f.owner, f.signed_in, mode).await.unwrap(), mode);
+        assert_eq!(f.mode(f.signed_in).await, mode);
+    }
     assert_eq!(
-        f.set(member, f.hosted, "inbound").await,
-        Err("only an owner can do that".into())
+        f.mode(f.hosted).await,
+        "off",
+        "only that repository changes"
     );
-    assert_eq!(f.mode(f.hosted).await, "off");
 }
 
 #[tokio::test]
-async fn two_way_and_unknown_words_are_refused_by_name() {
+async fn someone_who_is_not_the_owner_is_refused() {
     let f = fixture().await;
-    assert_eq!(
-        f.set(f.owner, f.hosted, "two_way").await,
-        Err("Two-way sync is not available yet.".into())
-    );
-    for word in ["sideways", "Inbound", " off", ""] {
+    let member = f.member().await;
+    for mode in ["inbound", "two_way"] {
         assert_eq!(
-            f.set(f.owner, f.hosted, word).await,
-            Err(format!("`{word}` is not a sync mode: off or inbound."))
+            f.set(member, f.hosted, mode).await,
+            Err("only an owner can do that".into())
         );
     }
     assert_eq!(f.mode(f.hosted).await, "off");
 }
 
 #[tokio::test]
-async fn inbound_needs_a_remote_on_a_hub_and_off_does_not() {
+async fn an_unknown_word_is_refused_with_the_words_there_are() {
     let f = fixture().await;
-    assert_eq!(
-        f.set(f.owner, f.local, "inbound").await,
-        Err("`local` has no remote on a code hub, so it has no issues to sync.".into())
-    );
+    for word in ["sideways", "Two_way", "Inbound", " off", ""] {
+        assert_eq!(
+            f.set(f.owner, f.hosted, word).await,
+            Err(format!(
+                "`{word}` is not a sync mode: off, two_way or inbound."
+            ))
+        );
+    }
+    assert_eq!(f.mode(f.hosted).await, "off");
+}
+
+#[tokio::test]
+async fn inbound_and_two_way_need_a_remote_on_a_hub_and_off_does_not() {
+    let f = fixture().await;
+    for mode in ["inbound", "two_way"] {
+        assert_eq!(
+            f.set(f.owner, f.local, mode).await,
+            Err("`local` has no remote on a code hub, so it has no issues to sync.".into())
+        );
+    }
     assert_eq!(f.mode(f.local).await, "off");
     assert_eq!(f.set(f.owner, f.local, "off").await.unwrap(), "off");
 }

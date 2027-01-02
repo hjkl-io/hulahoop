@@ -2,6 +2,7 @@
 //! milestone, assignee, abandoning it) and that name the milestones and agents
 //! those take. Each calls the code the app's own action calls.
 
+use super::hub_issue_tools::hub_milestones;
 use super::person_tools::{task, workspace, Actor};
 use super::tools::{optional, required, Args, Kind, Tool, Type, When, TASK, WORKSPACE};
 use super::{undo, Touched};
@@ -211,15 +212,14 @@ async fn abandon_task(engine: &Engine, user: Uuid, issue: Issue, args: &Args) ->
 }
 
 async fn list_milestones(engine: &Engine, workspace: Uuid) -> Result<Value> {
-    let milestones: Vec<Value> = MilestoneService::new(&engine.db)
-        .list(workspace)
-        .await?
-        .into_iter()
-        .map(|m| {
+    let mut milestones = Vec::new();
+    for m in MilestoneService::new(&engine.db).list(workspace).await? {
+        let hub_milestones = hub_milestones(engine, m.id).await?;
+        milestones.push(
             json!({ "id": m.id, "title": m.title, "status": m.status, "project": m.project_id,
-                    "target_date": m.target_date })
-        })
-        .collect();
+                    "target_date": m.target_date, "hub_milestones": hub_milestones }),
+        );
+    }
     Ok(json!({ "milestones": milestones }))
 }
 

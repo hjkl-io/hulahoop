@@ -9,7 +9,7 @@ import IssueDetail from "./IssueDetail";
 
 const hub: HubIssueRef = { number: 240, url: "https://github.com/acme/web/issues/240", authorLogin: "user", createdBy: "hub" };
 
-function show(hubIssue: HubIssueRef | null) {
+function show(hubIssue: HubIssueRef | null, hubIssueHint: string | null = null) {
   const issue = {
     id: "i1",
     key: "HUL-1",
@@ -33,6 +33,7 @@ function show(hubIssue: HubIssueRef | null) {
     comments: [],
     currentRun: null,
     hubIssue,
+    hubIssueHint,
   } as unknown as Issue;
   const nothing = () => {};
   render(
@@ -74,7 +75,13 @@ describe("a task's GitHub issue in the panel", () => {
     expect(link.getAttribute("href")).toBe(hub.url);
   });
 
-  it("has no row for a task with no issue", () => {
+  it("says why a task is not on GitHub", () => {
+    show(null, "no_milestone");
+    expect(term(), "a GitHub issue row").toBeTruthy();
+    expect(term()!.nextElementSibling!.textContent).toBe("Not on GitHub. Add it to a milestone to sync it.");
+  });
+
+  it("has no row for a task with no issue and nothing to say", () => {
     show(null);
     expect(term()).toBeUndefined();
   });
@@ -103,6 +110,11 @@ describe("what the app asks for", () => {
   it("reads the issue with the lists and with the open task", () => {
     expect(ISSUE_SUMMARY_FIELDS).toMatch(LINK);
     expect(ISSUE_DETAIL_FIELDS).toMatch(LINK);
+  });
+
+  it("reads the hint with the open task only", () => {
+    expect(ISSUE_DETAIL_FIELDS).toMatch(/\bhubIssueHint\b/);
+    expect(ISSUE_SUMMARY_FIELDS).not.toMatch(/\bhubIssueHint\b/);
   });
 
   it("reads when the open task was created", () => {

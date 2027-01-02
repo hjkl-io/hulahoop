@@ -49,7 +49,15 @@ const NOT_CONNECTED = "GitHub is not connected. Connect it in Connectors.";
 const INBOUND = "New issues become Backlog tasks. Nothing goes back to GitHub.";
 const STOPS = "Sync stops when you save. Tasks keep their links to their issues.";
 
-const repo = (id: string, name: string, issueSync: string, issueSyncProblem: string | null = null) =>
+const MAY_NOT_WRITE = "Hulahoop's GitHub App may not write issues in `api`. Grant it Issues: Read and write.";
+
+const repo = (
+  id: string,
+  name: string,
+  issueSync: string,
+  issueSyncProblem: string | null = null,
+  issueSyncProblemKind: string | null = null,
+) =>
   ({
     id,
     name,
@@ -62,6 +70,7 @@ const repo = (id: string, name: string, issueSync: string, issueSyncProblem: str
     unlinkRefusal: null,
     issueSync,
     issueSyncProblem,
+    issueSyncProblemKind,
   }) as Repo;
 
 const project = (...repos: Repo[]): Project => ({ id: "p1", name: "Billing", prefix: "BIL", color: "#2f7ad8", repos });
@@ -107,7 +116,7 @@ function setupReloading(shown: Project | null, before: Project[], after: Project
 const row = (name: string) => screen.getByRole("button", { name }).closest("li") as HTMLElement;
 const dropdown = (name: string) => within(row(name)).getByRole("button", { name: "Sync issues" });
 
-async function choose(name: string, mode: "Off" | "Inbound only") {
+async function choose(name: string, mode: "Off" | "Two-way" | "Inbound only") {
   await userEvent.click(dropdown(name));
   await userEvent.click(screen.getByRole("option", { name: mode }));
 }
@@ -152,8 +161,15 @@ describe("ProjectDialog, Sync issues on each row", () => {
     expect(row("api").textContent).toContain(NOT_CONNECTED);
   });
 
-  it("says the sync stops when a saved Inbound row is turned Off", async () => {
-    setup(project(repo("r1", "api", "inbound")));
+  it("says a Two-way row needs Issues write, in the server's words", () => {
+    setup(project(repo("r1", "api", "two_way", MAY_NOT_WRITE, "issues_write")));
+    expect(dropdown("api").textContent).toBe("Two-way");
+    expect(within(row("api")).getByText("Needs Issues write")).toBeTruthy();
+    expect(row("api").textContent).toContain(MAY_NOT_WRITE);
+  });
+
+  it.each(["inbound", "two_way"])("says the sync stops when a saved %s row is turned Off", async (saved) => {
+    setup(project(repo("r1", "api", saved)));
     await choose("api", "Off");
     expect(within(row("api")).getByText(STOPS)).toBeTruthy();
   });
@@ -179,6 +195,13 @@ describe("ProjectDialog, saving Sync issues", () => {
     await choose("web", "Inbound only");
     await save(onClose);
     expect(api.setRepoIssueSync.mock.calls).toEqual([["r2", "inbound"]]);
+  });
+
+  it("sends Two-way by the server's word for it", async () => {
+    const onClose = setup(project(repo("r1", "api", "inbound")));
+    await choose("api", "Two-way");
+    await save(onClose);
+    expect(api.setRepoIssueSync.mock.calls).toEqual([["r1", "two_way"]]);
   });
 
   it("sends nothing for a changed row that is unlinked", async () => {

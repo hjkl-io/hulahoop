@@ -123,6 +123,18 @@ impl<'a> RepoService<'a> {
         IssueSync::stored(&stored.ok_or_else(|| anyhow!("repository {id} not found"))?)
     }
 
+    /// How each of a project's repositories is synced, in no order.
+    pub async fn issue_syncs_in(&self, project_id: Uuid) -> Result<Vec<IssueSync>> {
+        let stored: Vec<String> = Repos::find()
+            .select_only()
+            .column(Column::IssueSync)
+            .filter(Column::ProjectId.eq(project_id))
+            .into_tuple()
+            .all(&self.db.orm)
+            .await?;
+        stored.iter().map(|mode| IssueSync::stored(mode)).collect()
+    }
+
     /// Store how a repository's issues are synced. Who may choose it is the
     /// engine's check, not this one's.
     pub async fn set_issue_sync(&self, id: Uuid, mode: IssueSync) -> Result<()> {

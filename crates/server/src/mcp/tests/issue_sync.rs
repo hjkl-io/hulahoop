@@ -5,7 +5,7 @@ use crate::decisions::tests::{stage, Stage};
 use crate::mcp::effects::ASKED_ONLY;
 use crate::mcp::lumi_caller::{LumiAsk, Origin};
 use crate::mcp::tools::{self, Kind};
-use crate::mcp::{run_call, Caller, Touched};
+use crate::mcp::{call_as_person, run_call, Caller, Touched};
 use crate::services::IssueService;
 use anyhow::Result;
 use serde_json::{json, Value};
@@ -56,7 +56,11 @@ async fn stored(stage: &Stage, repo: Uuid) -> String {
 #[tokio::test]
 async fn undoing_a_set_mode_puts_back_the_one_before_it() {
     let (stage, repo) = on_github("sync-undo").await;
-    for (before, after) in [("off", "inbound"), ("inbound", "off")] {
+    for (before, after) in [
+        ("off", "inbound"),
+        ("inbound", "two_way"),
+        ("two_way", "off"),
+    ] {
         let asked = json!({"repository": repo, "mode": after});
         let (set, touched) = lumi_sets(&stage, Origin::Conversation, &asked).await;
         assert_eq!(
@@ -100,5 +104,54 @@ async fn a_routine_may_not_set_the_mode() {
     let asked = json!({"repository": repo, "mode": "inbound"});
     let (refused, _) = lumi_sets(&stage, Origin::Routine, &asked).await;
     assert_eq!(format!("{:#}", refused.unwrap_err()), ASKED_ONLY);
+    assert_eq!(stored(&stage, repo).await, "off", "the mode stays");
+}
+
+/// What `set_issue_sync` refuses `user`, as a person's own client calls it.
+async fn refused(stage: &Stage, user: Uuid, repo: Uuid, mode: &str) -> String {
+    let asked = json!({"repository": repo, "mode": mode});
+    let answer = call_as_person(&stage.engine, user, "set_issue_sync", &asked).await;
+    format!("{:#}", answer.unwrap_err())
+}
+
+#[tokio::test]
+async fn someone_who_is_not_the_owner_may_not_set_two_way() {
+    let (stage, repo) = on_github("sync-member").await;
+    let db = &stage.engine.db;
+    let member = Uuid::now_v7();
+    sqlx::query("insert into users (id, email, name, created_at) values (?, 'bo@example.com', 'Bo', '2026-01-01T00:00:00Z')")
+        .bind(member)
+        .execute(&db.pool)
+        .await
+        .unwrap();
+    sqlx::query(
+        "insert into workspace_members (workspace_id, user_id, role) values (?, ?, 'member')",
+    )
+    .bind(db.seed_local().await.unwrap())
+    .bind(member)
+    .execute(&db.pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        refused(&stage, member, repo, "two_way").await,
+        "only an owner can do that"
+    );
+    assert_eq!(stored(&stage, repo).await, "off", "the mode stays");
+}
+
+#[tokio::test]
+async fn two_way_needs_a_remote_on_a_hub() {
+    let (stage, repo) = on_github("sync-local").await;
+    let db = &stage.engine.db;
+    sqlx::query("update repos set remote_url = '/srv/widgets' where id = ?")
+        .bind(repo)
+        .execute(&db.pool)
+        .await
+        .unwrap();
+    let owner = db.local_user_id().await.unwrap();
+    assert_eq!(
+        refused(&stage, owner, repo, "two_way").await,
+        "`widgets` has no remote on a code hub, so it has no issues to sync."
+    );
     assert_eq!(stored(&stage, repo).await, "off", "the mode stays");
 }

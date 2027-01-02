@@ -284,7 +284,7 @@ pub(super) async fn task_json(engine: &Engine, issue: &Issue) -> Result<Value> {
         }
         None => Value::Null,
     };
-    let (hub_issue, from_outside) = hub_issue_tools::task_marks(engine, issue).await?;
+    let marks = hub_issue_tools::task_marks(engine, issue).await?;
     let mut task = json!({
         "id": issue.id,
         "key": issue.issue_key,
@@ -297,8 +297,9 @@ pub(super) async fn task_json(engine: &Engine, issue: &Issue) -> Result<Value> {
         "project": project.map(|(id, name)| json!({ "id": id, "name": name })),
         "repository": repository,
         "pull_request": issue.pr_number.map(|number| json!({ "number": number, "url": issue.pr_url })),
-        "hub_issue": hub_issue,
-        "from_outside": from_outside,
+        "hub_issue": marks.hub_issue,
+        "hub_issue_hint": marks.hub_issue_hint,
+        "from_outside": marks.from_outside,
         "plan": plan.map(|plan| json!({ "title": plan.title, "author": plan.author,
                                          "updated_at": plan.updated_at, "content": plan.content })),
         "merge_order": merge_order,

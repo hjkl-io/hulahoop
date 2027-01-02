@@ -659,7 +659,8 @@ async fn list_milestones_and_list_agents_name_what_the_tools_take() {
     assert_eq!(
         milestones,
         json!({"milestones": [{"id": f.milestone, "title": "Launch", "status": "open",
-                               "project": null, "target_date": "2027-01-31"}]})
+                               "project": null, "target_date": "2027-01-31",
+                               "hub_milestones": []}]})
     );
     let agents = f.ok(&token, "list_agents", json!({})).await;
     let rows = agents["agents"].as_array().unwrap();

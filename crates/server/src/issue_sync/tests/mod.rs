@@ -1,6 +1,9 @@
 mod adoption;
+mod choosing;
 mod comments;
+mod edge;
 mod filing;
+mod hint;
 mod milestone_changes;
 mod milestone_world;
 mod milestones;

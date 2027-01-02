@@ -56,7 +56,7 @@ mod rows;
 mod workflow;
 
 pub use fields::{IssueRecord, TextField};
-pub use inbox::Waits;
+pub use inbox::{Waits, CLOSED};
 pub use merges::MissedMerge;
 pub use reads::{Moved, Ready, Waiting, OPEN_STATUSES};
 pub use repo_choice::NewRepoChoice;
