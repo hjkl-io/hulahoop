@@ -3,7 +3,8 @@
 
 use super::Github;
 use crate::hub::{
-    CloseAs, Hub, HubError, HubIssue, HubIssues, HubMilestone, HubUser, IssueChange, NewIssue,
+    CloseAs, Hub, HubError, HubIssue, HubIssueComment, HubIssues, HubMilestone, HubUser,
+    IssueChange, NewIssue,
 };
 use anyhow::{Error, Result};
 use axum::extract::State;
@@ -261,4 +262,59 @@ async fn a_write_answered_without_a_number_fails() {
         assert!(said.contains("without a number"), "{write}: {said}");
     }
     assert_eq!(asked.lock().unwrap().len(), 4, "each was sent once");
+}
+
+#[tokio::test]
+async fn comment_on_issue_posts_the_text_and_reads_the_comment() {
+    let answer = json!({
+        "id": 812,
+        "issue_url": "https://api.github.com/repos/acme/widgets/issues/7",
+        "body": "Fixed.",
+        "user": {"login": "hulahoop[bot]", "type": "Bot"},
+        "created_at": "2026-01-03T08:00:00Z",
+        "updated_at": "2026-01-03T08:00:00Z"
+    });
+    let (hub, asked) = github(StatusCode::CREATED, answer).await;
+    let written = issues(&hub)
+        .comment_on_issue("acme", "widgets", 7, "Fixed.")
+        .await;
+    let expected = HubIssueComment {
+        id: "github-812".into(),
+        issue_number: 7,
+        body: "Fixed.".into(),
+        author: HubUser {
+            login: "hulahoop[bot]".into(),
+            avatar_url: None,
+            bot: true,
+        },
+        created_at: Some("2026-01-03T08:00:00Z".into()),
+        updated_at: Some("2026-01-03T08:00:00Z".into()),
+    };
+    assert_eq!(written.unwrap(), expected);
+    let path = "POST /repos/acme/widgets/issues/7/comments".to_string();
+    assert_eq!(only(&asked), (path, json!({"body": "Fixed."})));
+}
+
+#[tokio::test]
+async fn a_comment_answered_without_its_issue_fails() {
+    let (hub, _) = github(StatusCode::CREATED, json!({"id": 812})).await;
+    let written = issues(&hub)
+        .comment_on_issue("acme", "widgets", 7, "Fixed.")
+        .await;
+    assert_eq!(
+        written.unwrap_err().to_string(),
+        "GitHub answered the new comment without its issue"
+    );
+}
+
+#[tokio::test]
+async fn a_refused_comment_is_a_hub_error_with_its_status() {
+    let message = json!({"message": "Resource not accessible by integration"});
+    let (hub, _) = github(StatusCode::FORBIDDEN, message).await;
+    let written = issues(&hub)
+        .comment_on_issue("acme", "widgets", 7, "Fixed.")
+        .await;
+    let error = written.unwrap_err();
+    let refused = HubError::of(&error).expect("a hub's refusal");
+    assert_eq!(refused.status, Some(403));
 }

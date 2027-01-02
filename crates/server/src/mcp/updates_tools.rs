@@ -1,6 +1,6 @@
 //! The `updates` person tool: what changed in a workspace since a given time.
 
-use super::tools::Args;
+use super::tools::{required, Args, Kind, Tool, Type, When, WORKSPACE};
 use crate::db;
 use crate::engine::Engine;
 use crate::services::{IssueService, RunService};
@@ -10,6 +10,17 @@ use uuid::Uuid;
 
 /// How many rows each list in `updates` carries at most.
 const UPDATES_LIMIT: i64 = 100;
+
+pub(super) static TOOLS: &[Tool] = &[Tool {
+    name: "updates",
+    kind: Kind::Person,
+    when: When::Always,
+    about: "What changed since a time: tasks that moved, runs that ended, questions waiting and pull requests ready to review.",
+    params: &[
+        required("since", Type::Text, "RFC 3339 time; pass the previous answer's `now`."),
+        WORKSPACE,
+    ],
+}];
 
 /// What changed in `workspace` since the `since` argument. Moves and finished
 /// runs are deltas; waiting questions and ready pull requests are state.

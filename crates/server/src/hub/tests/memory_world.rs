@@ -4,12 +4,14 @@
 use super::memory::{MemoryHub, MemoryKind, ME, MEMORY, TOKEN};
 use crate::db::Db;
 use crate::engine::Engine;
+use crate::issue_sync::IssueSync;
 use crate::model::Issue;
 use crate::pulls::tests::{fake_github, Shared};
 use crate::services::agents::NewAgent;
 use crate::services::personal_tokens::NewPersonalToken;
 use crate::services::projects::NewProject;
 use crate::services::repos::NewRepo;
+use crate::services::tests::rows::hub_link;
 use crate::services::{
     AgentService, IssueService, PersonalTokenService, ProjectService, RepoService,
 };
@@ -44,6 +46,30 @@ impl MemoryWorld {
             .get(self.issue)
             .await
             .unwrap()
+    }
+
+    /// An engine a schema can share, over the world's database and hubs.
+    pub(crate) async fn shared_engine(&self) -> Arc<Engine> {
+        let world = &self.engine;
+        let mut engine = Engine::new(Db::open(&world.db.data_dir).await.unwrap());
+        engine.github_api.clone_from(&world.github_api);
+        for repo in RepoService::new(&world.db).with_remote().await.unwrap() {
+            engine.hubs.add(world.hubs.get(&repo.hub).unwrap());
+        }
+        Arc::new(engine)
+    }
+
+    /// Makes the world's task hub issue 8, filed by `octocat`, in a repository
+    /// on Inbound. No round has run.
+    pub(crate) async fn link_task(&self) {
+        let db = &self.engine.db;
+        self.hub.file_issue(8, "Widen the widget", None, "octocat");
+        hub_link(db, self.issue, self.repo, 8, "hub", false).await;
+        let owner = db.local_user_id().await.unwrap();
+        self.engine
+            .set_issue_sync(owner, self.repo, IssueSync::Inbound)
+            .await
+            .unwrap();
     }
 }
 

@@ -215,6 +215,16 @@ impl HubIssues for Github {
         Github::change_issue(self, owner, name, number, change).await
     }
 
+    async fn comment_on_issue(
+        &self,
+        owner: &str,
+        name: &str,
+        number: i64,
+        body: &str,
+    ) -> Result<HubIssueComment> {
+        Github::comment_on_issue(self, owner, name, number, body).await
+    }
+
     async fn milestones(&self, owner: &str, name: &str) -> Result<Vec<HubMilestone>> {
         Github::milestones(self, owner, name).await
     }

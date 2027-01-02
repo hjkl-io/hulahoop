@@ -4,9 +4,10 @@
 
 use super::{
     activity_tools, artifact_tools, ask_tools, branch_tools, change_tools, checklist_tools,
-    comment_resume_tools, decision_tools, folder_tools, issue_sync_tools, link_tools, marker_tools,
-    note_tools, proposal_tools, pull_action_tools, pull_request_tools, release_tools, report_tools,
-    repository_tools, return_tools, room_tools, routine_tools, split_tools, turn_tools,
+    comment_resume_tools, decision_tools, folder_tools, hub_comment_tools, issue_sync_tools,
+    link_tools, marker_tools, note_tools, proposal_tools, pull_action_tools, pull_request_tools,
+    release_tools, report_tools, repository_tools, return_tools, room_tools, routine_tools,
+    split_tools, turn_tools, updates_tools,
 };
 use anyhow::{anyhow, Result};
 use hulahoop_core::memory::KINDS;
@@ -330,16 +331,6 @@ static TOOLS: &[Tool] = &[
             required("priority", Type::OneOf(&PRIORITIES), "urgent, high, medium or low."),
         ],
     },
-    Tool {
-        name: "updates",
-        kind: Kind::Person,
-        when: When::Always,
-        about: "What changed since a time: tasks that moved, runs that ended, questions waiting and pull requests ready to review.",
-        params: &[
-            required("since", Type::Text, "RFC 3339 time; pass the previous answer's `now`."),
-            WORKSPACE,
-        ],
-    },
 ];
 
 /// The tools a caller of `kind` is offered; `choosing` is whether it is a run
@@ -361,6 +352,7 @@ fn offered(kind: Kind, choosing: bool) -> impl Iterator<Item = &'static Tool> {
         .chain(decision_tools::TOOLS)
         .chain(issue_sync_tools::TOOLS)
         .chain(comment_resume_tools::TOOLS)
+        .chain(hub_comment_tools::TOOLS)
         .chain(marker_tools::TOOLS)
         .chain(ask_tools::TOOLS)
         .chain(pull_action_tools::TOOLS)
@@ -371,6 +363,7 @@ fn offered(kind: Kind, choosing: bool) -> impl Iterator<Item = &'static Tool> {
         .chain(release_tools::TOOLS)
         .chain(return_tools::TOOLS)
         .chain(room_tools::TOOLS)
+        .chain(updates_tools::TOOLS)
         .filter(move |tool| tool.kind == kind && (tool.when == When::Always || choosing))
 }
 

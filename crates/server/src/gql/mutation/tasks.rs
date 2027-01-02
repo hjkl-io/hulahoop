@@ -7,6 +7,7 @@ use crate::engine::Engine;
 use crate::engine::{priority as checked_priority, CLEANUP_MOVED};
 use crate::gql::links::SubTaskLinked;
 use crate::gql::{access, actor, engine, links, ready, signed_in};
+use crate::mentions::Commenter;
 use crate::model::*;
 use crate::outside::leaves_the_line;
 use crate::services::issues::TextField;
@@ -263,17 +264,27 @@ impl TaskMutations {
         Ok(Box::pin(engine(ctx).plan_as(issue_id, planned, actor(ctx))).await?)
     }
 
+    /// Comments on a task. With `postToHub`, the comment goes to the task's
+    /// issue on the hub too, and is refused when it cannot.
     async fn add_comment(
         &self,
         ctx: &Context<'_>,
         issue_id: Uuid,
         body: String,
+        post_to_hub: Option<bool>,
     ) -> async_graphql::Result<Comment> {
         access::task(ctx, issue_id).await?;
         let engine = engine(ctx);
         // Mentions are acted on after the comment is stored, and each one adds
         // a note of its own, so the comment is fetched by id, not as the newest.
-        let id = Box::pin(engine.human_comment(issue_id, actor(ctx), &body)).await?;
+        let id = if post_to_hub == Some(true) {
+            let by = Commenter::Person(actor(ctx));
+            let posted = Box::pin(engine.post_comment(issue_id, by, &body)).await;
+            // With its causes: the hub's own reason is one.
+            posted.map_err(|error| format!("{error:#}"))?
+        } else {
+            Box::pin(engine.human_comment(issue_id, actor(ctx), &body)).await?
+        };
         Ok(CommentService::new(&engine.db).get(id).await?)
     }
 

@@ -245,6 +245,13 @@ impl Issue {
         Ok(hint.map(Hint::as_str))
     }
 
+    /// Whether a comment on the task can be posted to its issue on the hub: it
+    /// has one, and that issue's repository is synced. Not batched: ask it for
+    /// one task, not for a list.
+    async fn can_post_to_hub(&self, ctx: &Context<'_>) -> async_graphql::Result<bool> {
+        Ok(engine(ctx).can_post_to_hub(self.id).await?)
+    }
+
     /// What the task waits for, read from the agent's question. Shown where a
     /// person can act on it, so the drawer never just says "blocked".
     async fn blocked_by(&self, ctx: &Context<'_>) -> async_graphql::Result<Option<String>> {

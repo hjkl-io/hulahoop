@@ -92,6 +92,15 @@ pub trait HubIssues: Send + Sync {
         number: i64,
         change: &IssueChange<'_>,
     ) -> Result<HubIssue>;
+    /// Writes a comment on an issue as the login the hub is reached with, and
+    /// answers it.
+    async fn comment_on_issue(
+        &self,
+        owner: &str,
+        name: &str,
+        number: i64,
+        body: &str,
+    ) -> Result<HubIssueComment>;
     /// The repository's milestones, open and closed.
     async fn milestones(&self, owner: &str, name: &str) -> Result<Vec<HubMilestone>>;
     /// Opens a milestone. The hub refuses a title another milestone holds.

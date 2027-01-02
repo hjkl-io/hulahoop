@@ -6,7 +6,6 @@ use super::person_tools::{task, Actor};
 use super::tools::{required, Args, Kind, Tool, Type, When, TASK};
 use super::Touched;
 use crate::engine::Engine;
-use crate::mentions::Commenter;
 use crate::services::{IssueService, RunService};
 use anyhow::{bail, Result};
 use serde_json::{json, Value};
@@ -37,15 +36,8 @@ pub(super) async fn call(
         bail!("no comment tool {tool}");
     }
     let issue = task(engine, actor.user, args, touched).await?;
-    // Lumi writes the comment as its own; the resume is the person's it acts for.
-    let by = match actor.lumi {
-        Some(_) => Commenter::Lumi {
-            acts_for: actor.user,
-        },
-        None => Commenter::Person(Some(actor.user)),
-    };
     let sent = engine
-        .comment_and_resume(issue.id, by, args.given("body"))
+        .comment_and_resume(issue.id, actor.commenter(), args.given("body"))
         .await?;
     let now = IssueService::new(&engine.db).get(issue.id).await?;
     let run = RunService::new(&engine.db).live_on(issue.id).await?;

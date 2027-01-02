@@ -2,7 +2,7 @@
 
 use crate::db;
 use crate::decisions::Decision;
-use crate::gql::engine;
+use crate::gql::{engine, hub_comments};
 use crate::mentions::Mention;
 use crate::model::*;
 use crate::run_log;
@@ -114,6 +114,11 @@ impl Comment {
     /// The agents and Lumi the comment named.
     async fn mentions(&self) -> Vec<Mention> {
         serde_json::from_str(&self.mentions).unwrap_or_default()
+    }
+
+    /// Whether it was posted from the task to the task's issue on the hub.
+    async fn posted_to_hub(&self, ctx: &Context<'_>) -> async_graphql::Result<bool> {
+        hub_comments::posted(ctx, self.id).await
     }
 }
 

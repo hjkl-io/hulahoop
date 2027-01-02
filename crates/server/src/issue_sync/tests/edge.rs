@@ -2,26 +2,15 @@
 //! schema and the MCP person tools, never an engine method.
 
 use super::world::SyncWorld;
-use crate::db::Db;
-use crate::engine::Engine;
 use crate::gql::testing::schema_as_owner;
 use crate::mcp::call_as_person;
 use crate::model::Issue;
-use crate::services::RepoService;
 use serde_json::{json, Value};
-use std::sync::Arc;
 
 impl SyncWorld {
-    /// What the schema answers the owner. The schema wants an engine it can
-    /// share, so it gets one of its own over the world's database and hubs.
+    /// What the schema answers the owner.
     pub(super) async fn ask(&self, document: String) -> Value {
-        let world = &self.base.engine;
-        let mut engine = Engine::new(Db::open(&world.db.data_dir).await.unwrap());
-        engine.github_api.clone_from(&world.github_api);
-        for repo in RepoService::new(&world.db).with_remote().await.unwrap() {
-            engine.hubs.add(world.hubs.get(&repo.hub).unwrap());
-        }
-        let schema = schema_as_owner(Arc::new(engine)).await;
+        let schema = schema_as_owner(self.base.shared_engine().await).await;
         let response = schema.execute(document).await;
         assert!(response.errors.is_empty(), "{:?}", response.errors);
         response.data.into_json().unwrap()

@@ -51,6 +51,7 @@ async fn read_task_answers_the_hub_issue_or_null() {
             "author": "octocat",
             "created_by": "hub",
             "awaiting_acceptance": true,
+            "can_post": false,
         })
     );
 }

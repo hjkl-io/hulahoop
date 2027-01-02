@@ -13,6 +13,7 @@ use crate::api;
 use crate::engine::Engine;
 use crate::model::{Issue, Run};
 use crate::services::comments::Said;
+use crate::services::hub_issue_comments::HubCommentMap;
 use crate::services::memories::Saved;
 use crate::services::IssueService;
 use crate::services::{
@@ -324,7 +325,7 @@ pub(super) async fn comments_json(
         .since(issue_id, since)
         .await?;
     let ids: Vec<Uuid> = rows.iter().map(|said| said.id).collect();
-    let outside = hub_issue_tools::outside_comments(engine, &ids).await?;
+    let on_hub = hub_issue_tools::hub_comments(engine, &ids).await?;
     let mut comments = Vec::with_capacity(rows.len());
     for Said {
         id,
@@ -336,6 +337,7 @@ pub(super) async fn comments_json(
         replies_to_comment_id,
     } in rows
     {
+        let tie = on_hub.get(&id);
         comments.push(json!({
             "id": id,
             "author": engine.author_name(&author_type, author_id.as_deref()).await?,
@@ -344,7 +346,8 @@ pub(super) async fn comments_json(
             "pinned": pinned,
             "created_at": created_at,
             "replies_to": replies_to_comment_id,
-            "from_outside": outside.get(&id),
+            "from_outside": tie.and_then(HubCommentMap::from_outside),
+            "posted_to_hub": tie.is_some_and(HubCommentMap::posted),
         }));
     }
     Ok(json!({ "comments": comments }))

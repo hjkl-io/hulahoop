@@ -128,7 +128,7 @@ impl SyncWorld {
     /// The issue writes the hub was sent, in order.
     pub(super) fn writes(&self) -> Vec<&'static str> {
         let mut calls = self.hub().calls();
-        calls.retain(|call| ["create_issue", "change_issue"].contains(call));
+        calls.retain(|call| ["create_issue", "change_issue", "comment_on_issue"].contains(call));
         calls
     }
 

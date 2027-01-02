@@ -3,7 +3,7 @@
 
 use super::memory::{refusal, MemoryHub, BOT};
 use super::memory_issues::{user, Issues};
-use crate::hub::{CloseAs, HubIssue, IssueChange, NewIssue};
+use crate::hub::{CloseAs, HubIssue, HubIssueComment, IssueChange, NewIssue};
 use anyhow::Result;
 
 impl Issues {
@@ -137,6 +137,19 @@ impl MemoryHub {
             held.closed_as.insert(number, reason);
         }
         Ok(held.issues[&number].clone())
+    }
+
+    /// The server's own comment on an issue, which changes the issue too. What
+    /// a test writes on the hub goes through `comment_on_issue`.
+    pub(super) fn write_comment(&self, number: i64, body: &str) -> Result<HubIssueComment> {
+        self.written("comment_on_issue")?;
+        let mut held = self.held_issues();
+        if !held.issues.contains_key(&number) {
+            return Err(refusal("comment_on_issue", 404, "Not Found"));
+        }
+        let now = held.change(number, |_| {});
+        held.say(number, body, BOT, now);
+        Ok(held.comments.last().expect("it was just stored").clone())
     }
 }
 
