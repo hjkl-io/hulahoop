@@ -23,14 +23,14 @@ impl IssueSync {
         }
     }
 
-    /// The mode a person names, exactly as [`Self::as_str`] writes it. Two-way
-    /// cannot be chosen yet; the column is read with [`Self::stored`].
+    /// The mode a person names, exactly as [`Self::as_str`] writes it. The
+    /// column is read with [`Self::stored`].
     pub fn parse(text: &str) -> Result<Self> {
         match text {
             "off" => Ok(Self::Off),
             "inbound" => Ok(Self::Inbound),
-            "two_way" => bail!("Two-way sync is not available yet."),
-            other => bail!("`{other}` is not a sync mode: off or inbound."),
+            "two_way" => Ok(Self::TwoWay),
+            other => bail!("`{other}` is not a sync mode: off, two_way or inbound."),
         }
     }
 

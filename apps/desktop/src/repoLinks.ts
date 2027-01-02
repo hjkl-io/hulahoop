@@ -1,11 +1,11 @@
-import type { NewRepo } from "./api";
+import type { NewRepo, Repo } from "./api";
 
 /** A repository in the project dialog: `id` is set once it exists on the server. */
 export interface DraftRepo extends NewRepo {
   id?: string;
   /** Unlinked in this dialog; it stays listed, and Save unlinks it. Only a saved repository is ever removed. */
   removed?: boolean;
-  /** How its issues are synced, as the person chose it here: `off` or `inbound`. */
+  /** How its issues are synced, as the person chose it here: `off`, `two_way` or `inbound`. */
   issueSync: string;
 }
 
@@ -41,6 +41,19 @@ export function isLinked(repos: DraftRepo[], url: string): boolean {
 /** How many repositories stay linked after Save. */
 export function linkedCount(repos: DraftRepo[]): number {
   return repos.filter((repo) => !repo.removed).length;
+}
+
+/** What a row's "Sync issues" shows: the mode chosen here beside what the server has, which is nothing until Save. */
+export function syncProps(
+  draft: DraftRepo,
+  stored?: Pick<Repo, "issueSync" | "issueSyncProblem" | "issueSyncProblemKind">,
+) {
+  return {
+    mode: draft.issueSync,
+    saved: stored?.issueSync ?? "off",
+    problem: stored?.issueSyncProblem,
+    problemKind: stored?.issueSyncProblemKind,
+  };
 }
 
 /** The modes Save has to send: each saved repository whose mode is not the stored one. */

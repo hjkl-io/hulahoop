@@ -268,7 +268,7 @@ Every connector row has the same shape, so rows with details line up with rows w
 
 ## 16. GitHub issue sync
 
-**Partly built (HUL-67, HUL-96).** Built: the setting on each repository row with Off and Inbound only (`components/RepoIssueSync.tsx`), its hint line, and the sync icon on project cards. Not built: Two-way, the sync itself (no issue comes in yet), and everything under "Where it shows" but the card icon. The rest is the design to build to.
+**Partly built (HUL-67, HUL-96, HUL-133).** Built: the setting on each repository row with all three modes and its hint lines (`components/RepoIssueSync.tsx`), the sync icon on project cards, the sync itself (issues and their comments come in; on Two-way, tasks in a milestone and their milestones go out), and everything under "Where it shows": the "GitHub issue" property with its reasons (`components/HubIssueProperty.tsx`) and the milestone's line (`components/MilestoneOnHub.tsx`) among them. Not built: closing an issue when its task is finished, and sending comments to GitHub (HUL-134).
 
 - **Set per repository, in the project dialog.** Each linked repository row has an inline "Sync issues ▾" compact dropdown (`.select.cn-sel`, `data-pjsync`): Off (default), Two-way, Inbound only. Not in Workspace settings or Connectors, since it belongs to one repository. Stored in `S.repoSync[repo]`, written on Save.
 - **Two-way** means tasks *in a milestone* sync with issues, and so do their milestones. **Tasks without a milestone are never pushed.** The hint under the row says so in bold. New issues on GitHub come in as Backlog tasks.

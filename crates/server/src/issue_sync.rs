@@ -5,9 +5,10 @@
 //! when the hub created it, its title and description are edited there. A poll
 //! reads every syncing repository's issues and comments (`poll.rs`), and on
 //! Two-way publishes tasks (`publish.rs`) and their milestones
-//! (`milestones.rs`).
+//! (`milestones.rs`). Why a task is not such an issue is told by `hint.rs`.
 
 mod comments;
+mod hint;
 mod import;
 mod milestones;
 mod mode;
@@ -16,6 +17,7 @@ mod poll;
 mod publish;
 mod setting;
 
+pub use hint::Hint;
 pub use mode::IssueSync;
 pub use poll::IssueSyncSignal;
 

@@ -106,6 +106,8 @@ export interface Issue {
   pullRequest?: IssuePullRequest | null;
   /** The GitHub issue the task is; null for a task with none. */
   hubIssue?: HubIssueRef | null;
+  /** Why it is none: `no_milestone`, `next_sync`, `inbound_only` or `no_repository`. Read with the open task only. */
+  hubIssueHint?: string | null;
   pinnedCommentId: string | null;
   /** The pinned comment itself: an agent's question, or the server's reason for stopping the task. */
   pinnedComment?: Comment | null;
@@ -230,6 +232,7 @@ export const ISSUE_DETAIL_FIELDS = `
   title body status priority dueDate attempt runCount mergeRevision pinnedCommentId
   blockedBy projectName prUrl prNumber fileCount createdAt
   hubIssue { number url authorLogin createdBy }
+  hubIssueHint
   pullRequest { id repoId repoName number url state merged headSha baseRef ciState mergeable behindBy canRerunChecks canUpdateBranch upkeepBlockedReason }
   mergeAfter mergeBefore
   parent { id key title priority } waitsOnSubTasks sendOn { asker nextAgent status } resumeOffered ready

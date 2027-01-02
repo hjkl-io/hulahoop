@@ -4,7 +4,7 @@
 use crate::db::{now_rfc3339, Db};
 use anyhow::Result;
 use hulahoop_entity::hub_milestones::{ActiveModel, Column};
-use hulahoop_entity::prelude::{HubMilestones, Milestones};
+use hulahoop_entity::prelude::{HubMilestones, Milestones, Repos};
 use sea_orm::sea_query::Expr;
 use sea_orm::ActiveValue::Set;
 use sea_orm::{ColumnTrait, EntityTrait, QueryFilter, QueryOrder};
@@ -65,6 +65,25 @@ impl<'a> HubMilestoneService<'a> {
         Ok(rows
             .into_iter()
             .filter_map(|(row, milestone)| Some((row.into(), milestone?.title)))
+            .collect())
+    }
+
+    /// The hub milestones a milestone is, oldest first, each with its
+    /// repository's name.
+    pub async fn of_milestone(
+        &self,
+        milestone_id: Uuid,
+    ) -> Result<Vec<(HubMilestoneLink, String)>> {
+        let rows = HubMilestones::find()
+            .find_also_related(Repos)
+            .filter(Column::MilestoneId.eq(milestone_id))
+            .order_by_asc(Column::CreatedAt)
+            .order_by_asc(Column::RepoId)
+            .all(&self.db.orm)
+            .await?;
+        Ok(rows
+            .into_iter()
+            .filter_map(|(row, repo)| Some((row.into(), repo?.name)))
             .collect())
     }
 

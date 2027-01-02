@@ -68,7 +68,7 @@ const SUBJECTS: Record<string, Subject> = {
       "fetchArtifactBlob",
       "downloadArtifact",
     ],
-    types: ["Milestone", "Artifact", "ArtifactFile"],
+    types: ["Milestone", "Artifact", "ArtifactFile", "HubMilestoneRef"],
     private: ["toBase64"],
   },
   cost: {

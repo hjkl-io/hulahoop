@@ -168,6 +168,7 @@ mod agent_activity;
 mod comment_resume;
 mod fields;
 mod hub_issues;
+mod hub_milestones;
 mod link_loader;
 mod links;
 mod lumi;

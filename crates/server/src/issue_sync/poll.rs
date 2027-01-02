@@ -25,6 +25,10 @@ use uuid::Uuid;
 /// How often every syncing repository is read.
 const ISSUE_SYNC_INTERVAL: Duration = Duration::from_secs(120);
 
+/// How the sentence for a missing Issues write permission begins. The problem
+/// is stored as its sentence, so this is also how its kind is recognised.
+pub(super) const WRITE_DENIED: &str = "Hulahoop's GitHub App may not write issues in";
+
 /// What wakes the issue poll before its interval is up, and what keeps its
 /// rounds apart.
 #[derive(Default)]
@@ -261,7 +265,7 @@ fn worded(repo: &Repo, stopped: &Stopped) -> String {
         ),
         Stopped::Write(error) if !matches!(status(error), Some(401 | 403)) => format!("{error:#}"),
         Stopped::WriteDenied | Stopped::Write(_) => format!(
-            "Hulahoop's GitHub App may not write issues in `{}`. Grant it Issues: Read and write.",
+            "{WRITE_DENIED} `{}`. Grant it Issues: Read and write.",
             shown_name(repo)
         ),
         Stopped::Read(error) => format!("{error:#}"),

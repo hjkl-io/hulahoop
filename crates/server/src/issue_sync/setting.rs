@@ -1,5 +1,6 @@
 //! Choosing a repository's sync mode, and what stands in the way of it.
 
+use super::poll::WRITE_DENIED;
 use super::IssueSync;
 use crate::auth;
 use crate::db::now_rfc3339;
@@ -55,6 +56,15 @@ impl Engine {
         }
         let sync = HubIssueSyncService::new(&self.db).get(repo.id).await?;
         Ok(sync.and_then(|sync| sync.problem))
+    }
+
+    /// The word for what [`Self::issue_sync_problem`] says: `issues_write` when
+    /// Hulahoop may not write issues, `None` for any other problem or none.
+    pub async fn issue_sync_problem_kind(&self, repo: &Repo) -> Result<Option<&'static str>> {
+        let problem = self.issue_sync_problem(repo).await?;
+        Ok(problem
+            .filter(|sentence| sentence.starts_with(WRITE_DENIED))
+            .map(|_| "issues_write"))
     }
 
     /// Whether the repository's remote is one its hub can read.

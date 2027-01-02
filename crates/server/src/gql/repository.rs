@@ -97,7 +97,7 @@ impl Repo {
             .await?)
     }
 
-    /// How its issues are synced: `off` or `inbound`.
+    /// How its issues are synced: `off`, `two_way` or `inbound`.
     async fn issue_sync(&self, ctx: &Context<'_>) -> async_graphql::Result<String> {
         let mode = RepoService::new(&engine(ctx).db)
             .issue_sync(self.id)
@@ -105,10 +105,19 @@ impl Repo {
         Ok(mode.as_str().to_string())
     }
 
-    /// Why its issues could not be read, whatever `issueSync` is; `null` when
+    /// Why its issues could not be synced, whatever `issueSync` is; `null` when
     /// nothing stands in the way.
     async fn issue_sync_problem(&self, ctx: &Context<'_>) -> async_graphql::Result<Option<String>> {
         Ok(engine(ctx).issue_sync_problem(self).await?)
+    }
+
+    /// `issues_write` when `issueSyncProblem` is the missing Issues write
+    /// permission; `null` otherwise.
+    async fn issue_sync_problem_kind(
+        &self,
+        ctx: &Context<'_>,
+    ) -> async_graphql::Result<Option<&'static str>> {
+        Ok(engine(ctx).issue_sync_problem_kind(self).await?)
     }
 
     /// The folders on the runner's machine its runs may read, whatever their

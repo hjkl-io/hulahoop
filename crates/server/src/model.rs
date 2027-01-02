@@ -8,8 +8,11 @@ use chrono::{DateTime, Utc};
 use hulahoop_core::StopKind;
 use uuid::Uuid;
 
+mod milestone;
 mod repo_names;
 mod room;
+
+pub use milestone::Milestone;
 
 #[derive(Debug, Clone, serde::Serialize, SimpleObject)]
 pub struct Workspace {
@@ -615,19 +618,6 @@ pub struct ConnectorRow {
     /// Bumped each time the secret is replaced in place (a refreshed login),
     /// so a live run can tell that its copy is out of date.
     pub login_version: i64,
-    pub created_at: DateTime<Utc>,
-    pub updated_at: DateTime<Utc>,
-}
-
-#[derive(Debug, Clone, serde::Serialize, SimpleObject)]
-pub struct Milestone {
-    pub id: Uuid,
-    pub workspace_id: Uuid,
-    pub project_id: Option<Uuid>,
-    pub title: String,
-    pub body: String,
-    pub status: String,
-    pub target_date: Option<String>,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
 }
