@@ -4,6 +4,7 @@
 use super::world::{issue_text, quiet_world, sync_world, two_way_world, SyncWorld, STRANGER};
 use crate::hub::tests::memory::BOT;
 use crate::issue_sync::IssueSync;
+use crate::model::Issue;
 use crate::services::issues::TextField;
 use crate::services::repos::NewRepo;
 use crate::services::{IssueService, RepoService};
@@ -45,12 +46,20 @@ async fn task_elsewhere(w: &SyncWorld) -> Uuid {
     task
 }
 
+/// Leaves the task's issue 8 on the hub as publishing writes it: with the
+/// task's text and in its milestone, `Beta`.
+fn file_as_published(w: &SyncWorld, task: &Issue) {
+    let milestone = w.hub().file_milestone("Beta");
+    w.hub()
+        .file_issue(8, &task.title, Some(&issue_text(task)), BOT);
+    w.hub().place_issue(8, Some(milestone));
+}
+
 #[tokio::test]
 async fn the_bots_issue_is_linked_to_the_task_it_marks() {
     let w = two_way_world().await;
     let task = w.planned_task("It wobbles", "Badly.").await;
-    w.hub()
-        .file_issue(8, "It wobbles", Some(&issue_text(&task)), BOT);
+    file_as_published(&w, &task);
     w.round().await;
     w.round().await;
     let link = w.link(8).await;
@@ -67,8 +76,7 @@ async fn the_bots_issue_is_linked_to_the_task_it_marks() {
 async fn an_edit_made_since_the_crash_is_sent_in_the_same_round() {
     let w = two_way_world().await;
     let task = w.planned_task("It wobbles", "Badly.").await;
-    w.hub()
-        .file_issue(8, "It wobbles", Some(&issue_text(&task)), BOT);
+    file_as_published(&w, &task);
     w.edit_task(task.id, TextField::Title, "It wobbles a lot")
         .await;
     w.round().await;

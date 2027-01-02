@@ -29,6 +29,7 @@ pub struct Model {
     pub hub_updated_at: Option<String>,
     #[sea_orm(column_type = "Text")]
     pub created_at: String,
+    pub milestone_number: Option<i64>,
 }
 
 #[derive(Copy, Clone, Debug, EnumIter, DeriveRelation)]

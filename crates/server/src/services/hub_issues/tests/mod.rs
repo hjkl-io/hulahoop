@@ -17,6 +17,7 @@ fn link(issue_id: Uuid, repo_id: Uuid, outside: bool) -> NewLink<'static> {
         state: "open",
         text_seen: "aa01",
         hub_updated_at: Some("2027-01-01T08:00:00Z"),
+        milestone_number: None,
     }
 }
 
@@ -36,6 +37,7 @@ async fn a_link_is_read_back_by_task_and_by_number() {
         number: 42,
         created_by: BY_HULAHOOP,
         hub_updated_at: None,
+        milestone_number: Some(7),
         ..link(second, repo, false)
     };
     HubIssueService::link_in(&db.orm, published).await.unwrap();
@@ -58,6 +60,7 @@ async fn a_link_is_read_back_by_task_and_by_number() {
     );
     assert_eq!(read.hub_updated_at.as_deref(), Some("2027-01-01T08:00:00Z"));
     assert!(!read.created_at.is_empty());
+    assert_eq!(read.milestone_number, None);
     assert!(links.of_issue(plain).await.unwrap().is_none());
 
     let numbered = links.by_number(repo, 42).await.unwrap().unwrap();
@@ -65,6 +68,7 @@ async fn a_link_is_read_back_by_task_and_by_number() {
     assert_eq!(numbered.created_by, "hulahoop");
     assert!(!numbered.outside && !numbered.awaiting_acceptance());
     assert_eq!(numbered.hub_updated_at, None);
+    assert_eq!(numbered.milestone_number, Some(7));
     assert!(links.by_number(repo, 43).await.unwrap().is_none());
     assert!(links.by_number(other_repo, 41).await.unwrap().is_none());
 
@@ -195,7 +199,7 @@ async fn unlinking_the_repository_forgets_its_links_and_leaves_the_others() {
 }
 
 #[tokio::test]
-async fn what_was_sent_is_recorded_on_the_issues_hulahoop_published() {
+async fn what_was_sent_is_recorded_on_one_of_the_repositorys_links() {
     let (db, workspace) = TestDb::new("hub-issues-sent").await;
     let repo = repository(&db, workspace).await;
     let other_repo = repository(&db, workspace).await;
@@ -216,9 +220,12 @@ async fn what_was_sent_is_recorded_on_the_issues_hulahoop_published() {
         HubIssueService::link_in(&db.orm, new).await.unwrap();
         tasks.push(issue);
     }
-    let published = links.published_in(repo).await.unwrap();
-    let numbers: Vec<_> = published.iter().map(|link| link.number).collect();
-    assert_eq!(numbers, [51, 52]);
+    let held = links.in_repo(repo).await.unwrap();
+    let held: Vec<_> = held
+        .iter()
+        .map(|link| (link.number, link.created_by.as_str()))
+        .collect();
+    assert_eq!(held, [(51, BY_HULAHOOP), (52, BY_HULAHOOP), (53, BY_HUB)]);
 
     let before = links.of_issue(tasks[0]).await.unwrap().unwrap();
     let later = "2027-01-01T09:00:00Z";
@@ -232,4 +239,56 @@ async fn what_was_sent_is_recorded_on_the_issues_hulahoop_published() {
     assert_eq!(links.of_issue(tasks[0]).await.unwrap(), Some(expected));
     let untouched = links.of_issue(tasks[1]).await.unwrap().unwrap();
     assert_eq!(untouched.text_seen, "aa01");
+}
+
+#[tokio::test]
+async fn the_milestone_last_attached_is_recorded_and_outlives_what_is_seen() {
+    let (db, workspace) = TestDb::new("hub-issues-milestone").await;
+    let repo = repository(&db, workspace).await;
+    let other_repo = repository(&db, workspace).await;
+    let issue = task(&db, workspace, repo, 1).await;
+    let other = task(&db, workspace, repo, 2).await;
+    for (task, repo) in [(issue, repo), (other, other_repo)] {
+        HubIssueService::link_in(&db.orm, link(task, repo, false))
+            .await
+            .unwrap();
+    }
+    let links = HubIssueService::new(&db);
+    let before = links.of_issue(issue).await.unwrap().unwrap();
+    let later = "2027-01-01T09:00:00Z";
+    links
+        .set_milestone(issue, Some(7), Some(later))
+        .await
+        .unwrap();
+    let attached = HubIssueLink {
+        milestone_number: Some(7),
+        hub_updated_at: Some(later.into()),
+        ..before
+    };
+    assert_eq!(
+        links.of_issue(issue).await.unwrap().as_ref(),
+        Some(&attached)
+    );
+
+    links
+        .set_seen(issue, "open", "aa01", Some(later))
+        .await
+        .unwrap();
+    links.set_sent(issue, "aa01", None).await.unwrap();
+    assert_eq!(
+        links.of_issue(issue).await.unwrap().as_ref(),
+        Some(&attached)
+    );
+
+    links.set_milestone(issue, None, None).await.unwrap();
+    let detached = HubIssueLink {
+        milestone_number: None,
+        ..attached
+    };
+    assert_eq!(links.of_issue(issue).await.unwrap(), Some(detached));
+    let untouched = links.of_issue(other).await.unwrap().unwrap();
+    assert_eq!(
+        untouched.hub_updated_at.as_deref(),
+        Some("2027-01-01T08:00:00Z")
+    );
 }

@@ -27,6 +27,8 @@ pub struct Model {
 pub enum Relation {
     #[sea_orm(has_many = "super::artifacts::Entity")]
     Artifacts,
+    #[sea_orm(has_many = "super::hub_milestones::Entity")]
+    HubMilestones,
     #[sea_orm(has_many = "super::issues::Entity")]
     Issues,
     #[sea_orm(
@@ -55,6 +57,12 @@ impl Related<super::artifacts::Entity> for Entity {
     }
 }
 
+impl Related<super::hub_milestones::Entity> for Entity {
+    fn to() -> RelationDef {
+        Relation::HubMilestones.def()
+    }
+}
+
 impl Related<super::issues::Entity> for Entity {
     fn to() -> RelationDef {
         Relation::Issues.def()
@@ -76,6 +84,15 @@ impl Related<super::releases::Entity> for Entity {
 impl Related<super::workspaces::Entity> for Entity {
     fn to() -> RelationDef {
         Relation::Workspaces.def()
+    }
+}
+
+impl Related<super::repos::Entity> for Entity {
+    fn to() -> RelationDef {
+        super::hub_milestones::Relation::Repos.def()
+    }
+    fn via() -> Option<RelationDef> {
+        Some(super::hub_milestones::Relation::Milestones.def().rev())
     }
 }
 

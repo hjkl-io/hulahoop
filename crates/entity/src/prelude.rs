@@ -16,6 +16,7 @@ pub use super::decisions::Entity as Decisions;
 pub use super::hub_issue_comments::Entity as HubIssueComments;
 pub use super::hub_issue_syncs::Entity as HubIssueSyncs;
 pub use super::hub_issues::Entity as HubIssues;
+pub use super::hub_milestones::Entity as HubMilestones;
 pub use super::invites::Entity as Invites;
 pub use super::issue_events::Entity as IssueEvents;
 pub use super::issue_links::Entity as IssueLinks;

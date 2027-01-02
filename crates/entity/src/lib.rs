@@ -18,6 +18,7 @@ pub mod decisions;
 pub mod hub_issue_comments;
 pub mod hub_issue_syncs;
 pub mod hub_issues;
+pub mod hub_milestones;
 pub mod invites;
 pub mod issue_events;
 pub mod issue_links;

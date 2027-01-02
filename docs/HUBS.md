@@ -33,7 +33,7 @@ one.
 | Checks | `Hub::checks`; `Hub::failed_ci_runs`, `ci_run` and `rerun_failed` to run failed ones again | no |
 | Notes a check left on lines | `CheckDetails::check_notes`, offered through `Hub::check_details` | yes |
 | Issues and their comments | `HubIssues::issues_since`, `issue_comments_since`, offered through `Hub::issues`. Both answer what changed at or after a moment, least recently changed first; a pull request is never answered as an issue | yes |
-| Write issues and milestones | `HubIssues::create_issue`, `change_issue`, `milestones`, `create_milestone`, `rename_milestone`; `HubLogin::may_write_issues` says beforehand whether the login may. `issue_sync/publish.rs` calls `create_issue` and `change_issue`; nothing calls the milestone methods yet | yes |
+| Write issues and milestones | `HubIssues::create_issue`, `change_issue`, `milestones`, `create_milestone`, `rename_milestone`; `HubLogin::may_write_issues` says beforehand whether the login may. `issue_sync/publish.rs` calls `create_issue` and `change_issue`; `issue_sync/milestones.rs` calls `change_issue` and the milestone methods | yes |
 | Merge | `Hub::merge`, `update_branch`, `delete_branch` | no |
 | Learn about changes | No hub method. The server polls: `pull_sync_loop` in `crates/server/src/pulls/sync.rs` reads every linked repository each `SYNC_INTERVAL`, and `issue_sync_loop` in `crates/server/src/issue_sync/poll.rs` reads the issues and comments of every repository set to Inbound or Two-way, every 120 seconds and when the setting changes to either, with Hulahoop's own login. On Two-way the same round then publishes tasks | |
 
@@ -51,7 +51,7 @@ Closing an issue and commenting on one are not here yet. They arrive on
 
 Nobody can choose Two-way yet. On a repository stored as Two-way, a round of the
 issue poll ends by writing what the hub lacks
-(`crates/server/src/issue_sync/publish.rs`), once its issues and comments were
+(`crates/server/src/issue_sync/publish.rs` and `milestones.rs`), once its issues and comments were
 read without a failure:
 
 - An unfinished, unmerged task that is in a milestone and has no issue becomes
@@ -66,6 +66,18 @@ read without a failure:
   its marker names a task of the repository that has no issue, as after a crash
   between writing the issue and storing its link, the two are linked. This needs
   `HubLogin::bot_login`; without one such an issue comes in as a new task.
+- The task's milestone is the hub milestone with exactly its name in that
+  repository, open or closed, or a new one. Only the name is sent: no
+  description, date or state. Renaming the milestone renames it on the hub; a
+  name the hub refuses is tried again each round.
+- A new issue is filed in its milestone. Giving a linked task another milestone,
+  or none, moves the issue or takes it out and changes nothing else, also for an
+  issue that came in from the hub. A task whose milestone could not be found or
+  made waits for a later round.
+- A milestone changed on the hub, or an issue moved there, is neither read nor
+  put back.
+- Two milestones of one name cannot both be on the hub. The tasks of the second
+  wait, and the repository shows the problem, until one is renamed.
 - A hub that refuses one issue does not stop the next. A rate limit, a 401, 403
   or 404, and a hub that cannot be reached end the pass.
 

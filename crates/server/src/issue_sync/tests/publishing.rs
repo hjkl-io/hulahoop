@@ -40,7 +40,11 @@ async fn a_task_given_a_milestone_becomes_one_issue() {
     let issue = w.hub().issue(link.number);
     assert_eq!(issue.title, "It wobbles");
     assert_eq!(issue.body, Some(issue_text(&task)));
-    assert_eq!(issue.milestone, None);
+    let held = w.hub().hub_milestones();
+    assert_eq!(held.len(), 1);
+    assert_eq!(held[0].title, "Beta");
+    assert_eq!(issue.milestone, Some(held[0].number));
+    assert_eq!(link.milestone_number, Some(held[0].number));
     assert_eq!(link.repo_id, w.base.repo);
     assert_eq!(link.url, issue.url);
     assert_eq!(link.created_by, "hulahoop");

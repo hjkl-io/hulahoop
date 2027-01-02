@@ -59,3 +59,21 @@ fn a_rate_limit_is_answered_itself_so_that_the_round_ends() {
     let answered = failures.take(Err(limited)).unwrap_err();
     assert_eq!(HubError::rate_limit(&answered), Some(until));
 }
+
+/// A noted failure concerns one thing only, whatever its status.
+#[test]
+fn a_noted_failure_is_kept_and_never_ends_the_pass() {
+    let gone = || refused(Some(404), "gone").unwrap_err();
+    let mut failures = Failures::default();
+    failures.note(gone());
+    failures.take(Ok(())).unwrap();
+    failures.take(refused(Some(422), "second")).unwrap();
+    let first = failures.outcome().unwrap_err();
+    assert_eq!(first.root_cause().to_string(), "gone");
+
+    let mut failures = Failures::default();
+    failures.take(refused(Some(422), "first")).unwrap();
+    failures.note(gone());
+    let first = failures.outcome().unwrap_err();
+    assert_eq!(first.root_cause().to_string(), "first");
+}

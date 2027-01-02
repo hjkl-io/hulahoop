@@ -18,7 +18,8 @@ impl Issues {
         if self.title_is_held(title, None) {
             return None;
         }
-        let number = self.milestones.len() as i64 + 1;
+        self.last_milestone += 1;
+        let number = self.last_milestone;
         let milestone = HubMilestone {
             number,
             title: title.into(),
@@ -37,6 +38,25 @@ impl MemoryHub {
         opened.expect("the title is held").number
     }
 
+    /// Closes a milestone.
+    pub(crate) fn close_milestone(&self, number: i64) {
+        let mut held = self.held_issues();
+        let milestone = held.milestones.iter_mut().find(|m| m.number == number);
+        milestone.expect("no such milestone").state = "closed".into();
+    }
+
+    /// Deletes a milestone no issue is in, which frees its title.
+    pub(crate) fn delete_milestone(&self, number: i64) {
+        let mut held = self.held_issues();
+        held.milestones.retain(|held| held.number != number);
+    }
+
+    /// From now on a milestone cannot be opened with this title. Every other
+    /// write goes through.
+    pub(crate) fn refuse_milestone_titled(&self, title: &str) {
+        self.held_issues().refused_milestones.push(title.into());
+    }
+
     /// Every milestone the hub holds, in number order.
     pub(crate) fn hub_milestones(&self) -> Vec<HubMilestone> {
         self.held_issues().milestones.clone()
@@ -49,7 +69,9 @@ impl MemoryHub {
 
     pub(super) fn create_milestone(&self, title: &str) -> Result<HubMilestone> {
         self.written("create_milestone")?;
-        let opened = self.held_issues().open_milestone(title);
+        let mut held = self.held_issues();
+        let refused = held.refused_milestones.iter().any(|held| held == title);
+        let opened = (!refused).then(|| held.open_milestone(title)).flatten();
         opened.ok_or_else(|| refusal("create_milestone", 422, "Validation Failed"))
     }
 

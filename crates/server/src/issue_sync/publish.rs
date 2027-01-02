@@ -1,6 +1,7 @@
 //! Tasks into hub issues: a task in a milestone becomes one issue, and the
-//! issue's title and text follow the task's. It compares what the hub was last
-//! sent with what the tasks say now, so an edit itself sends nothing.
+//! issue's title, text and milestone follow the task's. It compares what the
+//! hub was last sent with what the tasks say now, so an edit itself sends
+//! nothing.
 
 use super::import::text_hash;
 use super::poll::Round;
@@ -11,7 +12,7 @@ use crate::services::hub_issues::{HubIssueLink, NewLink, BY_HULAHOOP};
 use crate::services::{HubIssueService, IssueService};
 use anyhow::{Context, Error, Result};
 use body::sent_body;
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 use uuid::Uuid;
 
 pub(super) mod body;
@@ -35,7 +36,7 @@ impl Text {
 
 /// The first failure of a pass that goes on when the hub refuses one task.
 #[derive(Default)]
-struct Failures {
+pub(super) struct Failures {
     first: Option<Error>,
 }
 
@@ -43,7 +44,7 @@ impl Failures {
     /// Takes the outcome of one task. Fails when the next one would meet the
     /// same: with a rate limit itself, so the round ends on it, and otherwise
     /// with the first failure of the pass.
-    fn take(&mut self, outcome: Result<()>) -> Result<()> {
+    pub(super) fn take(&mut self, outcome: Result<()>) -> Result<()> {
         let Err(error) = outcome else {
             return Ok(());
         };
@@ -60,17 +61,25 @@ impl Failures {
         Ok(())
     }
 
+    /// Keeps a failure that concerns one thing only, whatever its status, so
+    /// the pass goes on.
+    pub(super) fn note(&mut self, error: Error) {
+        self.first.get_or_insert(error);
+    }
+
     fn outcome(self) -> Result<()> {
         self.first.map_or(Ok(()), Err)
     }
 }
 
-/// The link of a task to the issue Hulahoop's own login wrote for it.
+/// The link of a task to the issue Hulahoop's own login wrote for it, in the
+/// hub milestone `milestone`.
 pub(super) fn own_link<'a>(
     round: &'a Round<'_>,
     issue_id: Uuid,
     issue: &'a HubIssue,
     text_seen: &'a str,
+    milestone: Option<i64>,
 ) -> NewLink<'a> {
     NewLink {
         issue_id,
@@ -83,13 +92,14 @@ pub(super) fn own_link<'a>(
         state: &issue.state,
         text_seen,
         hub_updated_at: issue.updated_at.as_deref(),
+        milestone_number: milestone,
     }
 }
 
 impl Engine {
-    /// Sends what the hub lacks: new issues first, then the text of those
-    /// whose task changed. Answers `false`, and sends nothing, when the login
-    /// may not write issues.
+    /// Sends what the hub lacks: the milestones, then new issues, then the
+    /// text and the milestone of those whose task changed. Answers `false`, and
+    /// sends nothing, when the login may not write issues.
     pub(super) async fn publish_issues(&self, round: &Round<'_>) -> Result<bool> {
         let allowed = round.login.may_write_issues(round.owner, round.name);
         if !allowed.await? {
@@ -99,39 +109,50 @@ impl Engine {
         let waiting = IssueService::new(&self.db)
             .unpublished_in(round.repo.id, NEW_PER_ROUND)
             .await?;
-        for task in &waiting {
-            failures.take(self.publish_issue(round, task).await)?;
-        }
-
         let links = HubIssueService::new(&self.db)
-            .published_in(round.repo.id)
+            .in_repo(round.repo.id)
             .await?;
         let ids: Vec<Uuid> = links.iter().map(|link| link.issue_id).collect();
         let tasks = IssueService::new(&self.db).by_ids(&ids).await?;
         let tasks: HashMap<Uuid, Issue> = tasks.into_iter().map(|task| (task.id, task)).collect();
-        for link in &links {
+        let wanted: BTreeSet<Uuid> = waiting
+            .iter()
+            .chain(tasks.values())
+            .filter_map(|task| task.milestone_id)
+            .collect();
+        let numbers = self.send_milestones(round, &wanted, &mut failures).await?;
+
+        for task in &waiting {
+            // Without its milestone it waits, rather than show outside it.
+            if let Some(number) = numbers.of(task) {
+                failures.take(self.publish_issue(round, task, number).await)?;
+            }
+        }
+        for link in links.iter().filter(|link| link.created_by == BY_HULAHOOP) {
             if let Some(task) = tasks.get(&link.issue_id) {
                 failures.take(self.send_text(round, link, task).await)?;
             }
         }
+        self.attach_issues(round, &links, &tasks, &numbers, &mut failures)
+            .await?;
         failures.outcome()?;
         Ok(true)
     }
 
-    /// Files a task as an issue and links the two.
-    async fn publish_issue(&self, round: &Round<'_>, task: &Issue) -> Result<()> {
+    /// Files a task as an issue in its hub milestone and links the two.
+    async fn publish_issue(&self, round: &Round<'_>, task: &Issue, milestone: i64) -> Result<()> {
         let text = Text::of(task);
         let new = NewIssue {
             title: &task.title,
             body: &text.body,
-            milestone: None,
+            milestone: Some(milestone),
         };
         let issue = round
             .hub
             .create_issue(round.owner, round.name, &new)
             .await
             .with_context(|| format!("`{}` was not published", task.issue_key))?;
-        let link = own_link(round, task.id, &issue, &text.hash);
+        let link = own_link(round, task.id, &issue, &text.hash, Some(milestone));
         HubIssueService::link_in(&self.db.orm, link).await
     }
 

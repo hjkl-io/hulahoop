@@ -474,9 +474,9 @@ address that issued it; another address registers again) and `push_paused_until`
 
 ## Tasks from a hub's issues
 
-Three tables tie tasks to the issues on a repository's hub
+Four tables tie tasks and milestones to the issues and milestones on a repository's hub
 ([HUBS.md](HUBS.md)). The issue poll fills them (`crates/server/src/issue_sync/`).
-A row goes with its task, comment or repository through the foreign keys'
+A row goes with its task, comment, milestone or repository through the foreign keys'
 cascades, so unlinking a repository forgets its links and its tasks are then
 edited like any other.
 
@@ -484,7 +484,8 @@ edited like any other.
 (`issue_sync/import.rs`) writes it with the task and updates `state`,
 `text_seen` and `hub_updated_at`; for a task Hulahoop publishes,
 `issue_sync/publish.rs` writes it after the issue and updates `text_seen` and
-`hub_updated_at` with each text it sends; a person's acceptance (`outside.rs`) writes
+`hub_updated_at` with each text it sends, and `issue_sync/milestones.rs`
+`milestone_number` and `hub_updated_at` with each milestone; a person's acceptance (`outside.rs`) writes
 `accepted_at` and `accepted_by`. `(repo_id, number)` is unique: one issue is one
 task.
 
@@ -499,6 +500,7 @@ task.
 | `state` | `open` or `closed`, as last seen |
 | `text_seen` | SHA-256 hex of the title, a newline and the description as last imported, which tells a change on the hub from a tick written here. With `created_by = hulahoop`: of the title and the issue text as last sent, which tells an edited task from one the hub already has |
 | `hub_updated_at` | when the hub last changed it, in the hub's words |
+| `milestone_number` | the number of the hub milestone Hulahoop last attached it to; null for none. A milestone somebody chose on the hub is not stored here, and changing it there does not change this |
 | `created_at` | when the link was written |
 
 The title and description of a task with `created_by = hub` are the hub's: a
@@ -519,6 +521,19 @@ checklist tick still writes into the description.
 
 A comment written on the hub has `comments.author_type = hub` and the writer's
 login in `comments.author_id`.
+
+`hub_milestones` says which hub milestone a milestone is, one row for each
+repository that has it: a hub's milestones belong to one repository.
+`issue_sync/milestones.rs` writes a row when it finds or makes the hub
+milestone, and updates `title` with each rename it sends. `(repo_id, number)` is
+unique, so two milestones never share one on the hub.
+
+| column | what it holds |
+| --- | --- |
+| `milestone_id`, `repo_id` | the milestone and the repository; together the primary key |
+| `number`, `url` | the milestone's number and page on the repository's hub |
+| `title` | the name as last sent to the hub, which tells a renamed milestone from one the hub already has |
+| `created_at` | when the row was written |
 
 `hub_issue_syncs` holds one row per repository whose sync was ever turned on.
 Choosing Inbound or Two-way writes it (`issue_sync/setting.rs`), or the first poll that
