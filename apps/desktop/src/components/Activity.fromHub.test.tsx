@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Comment, HubIssueRef, Issue, Run } from "../api";
 
@@ -95,5 +95,37 @@ describe("where a task came from, in its activity", () => {
     expect(kinds()).toEqual(["comment-c1", "hub"]);
     fireEvent.click(screen.getByRole("button", { name: "Agent runs" }));
     expect(kinds()).toEqual(["run-r1"]);
+  });
+});
+
+describe("the GitHub mark of a comment in the activity", () => {
+  const marks = () => [...document.querySelectorAll<HTMLElement>("#comment-c1 .hub-mark")];
+
+  it("says a comment was posted to GitHub, after its author's name", () => {
+    show({ comments: [{ ...comment, postedToHub: true }] });
+    expect(marks().map((mark) => mark.title)).toEqual(["Posted to GitHub"]);
+    expect(marks()[0].getAttribute("aria-label")).toBe("Posted to GitHub");
+    expect(document.querySelector("#comment-c1 .act-head strong + .hub-mark"), "the mark follows the name").toBe(marks()[0]);
+  });
+
+  it("says From GitHub once for a comment written there", () => {
+    show({ comments: [{ ...comment, author: "octo", authorType: "hub", postedToHub: true }] });
+    expect(marks().map((mark) => mark.title)).toEqual(["From GitHub"]);
+  });
+
+  it("is absent from a comment that was not posted", () => {
+    show({ comments: [{ ...comment, postedToHub: false }] });
+    expect(document.querySelector("#comment-c1")).not.toBeNull();
+    expect(marks()).toEqual([]);
+  });
+});
+
+describe("the comment box in the activity", () => {
+  it("offers to post to GitHub only on a task that can", () => {
+    show({ canPostToHub: true });
+    expect(screen.getByRole("checkbox", { name: "Also post to GitHub" })).toBeTruthy();
+    cleanup();
+    show({ canPostToHub: false });
+    expect(screen.queryByRole("checkbox")).toBeNull();
   });
 });
