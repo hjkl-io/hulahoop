@@ -5,11 +5,10 @@ use super::world::{two_way_world, SyncWorld, STRANGER};
 use crate::services::issues::TextField;
 use serde_json::{json, Value};
 
-const MAY_NOT_WRITE: &str =
-    "Hulahoop's GitHub App may not write issues in `widgets`. Grant it Issues: Read and write.";
+pub(super) const MAY_NOT_WRITE: &str = "Hulahoop's GitHub App may not write issues in `widgets`: closing an issue and posting a comment will not work, and on Two-way nothing is published. Grant it Issues: Read and write.";
 
 /// The repository's problem and the word for its kind, as the dialog reads them.
-async fn shown(w: &SyncWorld) -> (Value, Value) {
+pub(super) async fn shown(w: &SyncWorld) -> (Value, Value) {
     let document = format!(
         r#"{{ projects(workspaceId: "{}") {{ repos {{ id issueSyncProblem issueSyncProblemKind }} }} }}"#,
         w.workspace

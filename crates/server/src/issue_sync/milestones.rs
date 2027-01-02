@@ -206,6 +206,7 @@ impl Engine {
             title: None,
             body: None,
             milestone: Some(wanted),
+            close: None,
         };
         let number = link.number;
         let issue = round

@@ -242,6 +242,50 @@ async fn what_was_sent_is_recorded_on_one_of_the_repositorys_links() {
 }
 
 #[tokio::test]
+async fn a_close_is_recorded_and_forgotten_on_one_link() {
+    let (db, workspace) = TestDb::new("hub-issues-close").await;
+    let repo = repository(&db, workspace).await;
+    let issue = task(&db, workspace, repo, 1).await;
+    let other = task(&db, workspace, repo, 2).await;
+    for (task, number) in [(issue, 41), (other, 42)] {
+        let new = NewLink {
+            number,
+            ..link(task, repo, false)
+        };
+        HubIssueService::link_in(&db.orm, new).await.unwrap();
+    }
+    let links = HubIssueService::new(&db);
+    let before = links.of_issue(issue).await.unwrap().unwrap();
+    let untouched = links.of_issue(other).await.unwrap();
+    assert_eq!(before.close_sent_at, None);
+
+    let (sent, later) = ("2027-01-02T09:00:00Z", "2027-01-02T09:00:01Z");
+    links.set_closed(issue, sent, None).await.unwrap();
+    let closed = HubIssueLink {
+        state: "closed".into(),
+        close_sent_at: Some(sent.into()),
+        ..before
+    };
+    assert_eq!(links.of_issue(issue).await.unwrap().as_ref(), Some(&closed));
+    links.set_closed(issue, sent, Some(later)).await.unwrap();
+    let closed = HubIssueLink {
+        hub_updated_at: Some(later.into()),
+        ..closed
+    };
+    assert_eq!(links.of_issue(issue).await.unwrap().as_ref(), Some(&closed));
+
+    links.set_close_sent(issue, None).await.unwrap();
+    let reopened = HubIssueLink {
+        close_sent_at: None,
+        ..closed.clone()
+    };
+    assert_eq!(links.of_issue(issue).await.unwrap(), Some(reopened));
+    links.set_close_sent(issue, Some(sent)).await.unwrap();
+    assert_eq!(links.of_issue(issue).await.unwrap(), Some(closed));
+    assert_eq!(links.of_issue(other).await.unwrap(), untouched);
+}
+
+#[tokio::test]
 async fn the_milestone_last_attached_is_recorded_and_outlives_what_is_seen() {
     let (db, workspace) = TestDb::new("hub-issues-milestone").await;
     let repo = repository(&db, workspace).await;

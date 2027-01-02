@@ -4,12 +4,13 @@
 
 use super::memory::{refusal, MemoryHub, BOT};
 use crate::hub::{
-    HubError, HubIssue, HubIssueComment, HubIssues, HubMilestone, HubUser, IssueChange, NewIssue,
+    CloseAs, HubError, HubIssue, HubIssueComment, HubIssues, HubMilestone, HubUser, IssueChange,
+    NewIssue,
 };
 use anyhow::{Error, Result};
 use async_trait::async_trait;
 use chrono::{DateTime, FixedOffset, SecondsFormat, TimeDelta, Utc};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 use std::sync::MutexGuard;
 
 /// What somebody does to an issue.
@@ -21,6 +22,8 @@ type IssueEdit = Box<dyn FnOnce(&mut HubIssue) + Send>;
 pub(super) struct Issues {
     pub(super) issues: BTreeMap<i64, HubIssue>,
     comments: Vec<HubIssueComment>,
+    /// Why each issue a write closed was closed, until it is opened again.
+    pub(super) closed_as: HashMap<i64, CloseAs>,
     /// In number order.
     pub(super) milestones: Vec<HubMilestone>,
     /// The number given last. One of a deleted milestone is not given again.
@@ -118,8 +121,15 @@ impl MemoryHub {
 
     /// Opens a closed issue again.
     pub(crate) fn reopen_issue(&self, number: i64) {
-        self.held_issues()
-            .change(number, |issue| issue.state = "open".into());
+        let mut held = self.held_issues();
+        held.closed_as.remove(&number);
+        held.change(number, |issue| issue.state = "open".into());
+    }
+
+    /// Deletes an issue: no read lists it and a change of it is a 404.
+    pub(crate) fn delete_issue(&self, number: i64) {
+        let deleted = self.held_issues().issues.remove(&number);
+        deleted.expect("no such issue");
     }
 
     /// Comments on an issue, which changes the issue too. Answers the

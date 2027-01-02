@@ -3,7 +3,7 @@
 
 use super::Github;
 use crate::hub::{
-    Hub, HubError, HubIssue, HubIssues, HubMilestone, HubUser, IssueChange, NewIssue,
+    CloseAs, Hub, HubError, HubIssue, HubIssues, HubMilestone, HubUser, IssueChange, NewIssue,
 };
 use anyhow::{Error, Result};
 use axum::extract::State;
@@ -159,7 +159,7 @@ async fn change_issue_patches_only_the_fields_given() {
             IssueChange {
                 title: Some("Widgets wobble"),
                 body: Some("Badly."),
-                milestone: None,
+                ..IssueChange::default()
             },
             json!({"title": "Widgets wobble", "body": "Badly."}),
         ),
@@ -169,6 +169,20 @@ async fn change_issue_patches_only_the_fields_given() {
                 ..IssueChange::default()
             },
             json!({"body": ""}),
+        ),
+        (
+            IssueChange {
+                close: Some(CloseAs::Completed),
+                ..IssueChange::default()
+            },
+            json!({"state": "closed", "state_reason": "completed"}),
+        ),
+        (
+            IssueChange {
+                close: Some(CloseAs::NotPlanned),
+                ..IssueChange::default()
+            },
+            json!({"state": "closed", "state_reason": "not_planned"}),
         ),
     ];
     for (change, sent) in cases {

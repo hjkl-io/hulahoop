@@ -1,5 +1,6 @@
 mod adoption;
 mod choosing;
+mod closing;
 mod comments;
 mod edge;
 mod filing;

@@ -1,10 +1,12 @@
-//! The poll that brings a repository's hub issues in as tasks, and on Two-way
-//! publishes tasks as issues.
+//! The poll that brings a repository's hub issues in as tasks, closes the
+//! issues of finished tasks, and on Two-way publishes tasks as issues.
 //!
 //! A round reads each syncing repository with Hulahoop's own login: the issues
-//! first (`import.rs`), then the comments on them (`comments.rs`). On Two-way,
-//! once both are read, it writes what the hub lacks (`publish.rs`).
+//! first (`import.rs`), then the comments on them (`comments.rs`). Once
+//! both are read it closes the issues of finished tasks (`close.rs`), and on
+//! Two-way then writes what the hub lacks (`publish.rs`).
 
+use super::publish::Failures;
 use super::IssueSync;
 use crate::db::now_rfc3339;
 use crate::engine::Engine;
@@ -33,7 +35,7 @@ pub(super) const WRITE_DENIED: &str = "Hulahoop's GitHub App may not write issue
 /// rounds apart.
 #[derive(Default)]
 pub struct IssueSyncSignal {
-    pub(super) wake: Notify,
+    pub(crate) wake: Notify,
     /// One round at a time: two would file the same issue twice.
     pub(super) running: Mutex<()>,
 }
@@ -89,7 +91,7 @@ impl Reached {
 pub(super) enum Stopped {
     /// Reaching the hub or reading from it failed.
     Read(Error),
-    /// Publishing failed.
+    /// Closing or publishing failed.
     Write(Error),
     /// The login may not write issues, so nothing was sent.
     WriteDenied,
@@ -115,8 +117,8 @@ impl Display for Stopped {
 
 impl Engine {
     /// The issue poll: once at start, then every [`ISSUE_SYNC_INTERVAL`], or
-    /// sooner when a repository is set to Inbound or Two-way. A failed round is
-    /// logged and tried again.
+    /// sooner when a repository is set to Inbound or Two-way or a task with an
+    /// issue finishes. A failed round is logged and tried again.
     pub async fn issue_sync_loop(self: Arc<Self>) {
         loop {
             if let Err(error) = self.sync_issues(None).await {
@@ -158,21 +160,34 @@ impl Engine {
         Ok(())
     }
 
-    /// Reads what changed in one repository and, on Two-way, then publishes
-    /// what its hub lacks.
+    /// Reads what changed in one repository, then closes the issues of its
+    /// finished tasks and, on Two-way, publishes what its hub lacks.
     async fn sync_repo_issues(&self, repo: &Repo) -> Result<(), Stopped> {
         let reached = self.reach(repo).await.map_err(Stopped::Read)?;
         let round = reached.round(repo).map_err(Stopped::Read)?;
         self.read_round(&round).await.map_err(Stopped::Read)?;
         let mode = RepoService::new(&self.db).issue_sync(repo.id).await;
-        if mode.map_err(Stopped::Read)? != IssueSync::TwoWay {
+        let mode = mode.map_err(Stopped::Read)?;
+        if mode == IssueSync::Off {
             return Ok(());
         }
-        match self.publish_issues(&round).await {
-            Ok(true) => Ok(()),
-            Ok(false) => Err(Stopped::WriteDenied),
-            Err(error) => Err(Stopped::Write(error)),
+        // Asked with nothing to send too, so that a missing permission shows
+        // before anybody finishes a task.
+        let allowed = round.login.may_write_issues(round.owner, round.name);
+        if !allowed.await.map_err(Stopped::Write)? {
+            return Err(Stopped::WriteDenied);
         }
+        self.write_round(&round, mode).await.map_err(Stopped::Write)
+    }
+
+    /// The write passes. One refused issue stops neither.
+    async fn write_round(&self, round: &Round<'_>, mode: IssueSync) -> Result<()> {
+        let mut failures = Failures::default();
+        self.close_issues(round, &mut failures).await?;
+        if mode == IssueSync::TwoWay {
+            self.publish_issues(round, &mut failures).await?;
+        }
+        failures.outcome()
     }
 
     /// Finds the repository on its hub, with Hulahoop's own login.
@@ -255,6 +270,14 @@ pub(super) fn shown_name(repo: &Repo) -> String {
     repo.full_name().unwrap_or_else(|| repo.name.clone())
 }
 
+/// What a person reads when Hulahoop's login may not write issues.
+pub(super) fn write_denied(repo: &Repo) -> String {
+    format!(
+        "{WRITE_DENIED} `{}`: closing an issue and posting a comment will not work, and on Two-way nothing is published. Grant it Issues: Read and write.",
+        shown_name(repo)
+    )
+}
+
 /// What a person reads when a repository's issues could not be synced.
 fn worded(repo: &Repo, stopped: &Stopped) -> String {
     let status = |error| HubError::of(error).and_then(|refused| refused.status);
@@ -264,10 +287,7 @@ fn worded(repo: &Repo, stopped: &Stopped) -> String {
             shown_name(repo)
         ),
         Stopped::Write(error) if !matches!(status(error), Some(401 | 403)) => format!("{error:#}"),
-        Stopped::WriteDenied | Stopped::Write(_) => format!(
-            "{WRITE_DENIED} `{}`. Grant it Issues: Read and write.",
-            shown_name(repo)
-        ),
+        Stopped::WriteDenied | Stopped::Write(_) => write_denied(repo),
         Stopped::Read(error) => format!("{error:#}"),
     }
 }

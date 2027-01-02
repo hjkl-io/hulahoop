@@ -17,7 +17,7 @@ mod issues;
 mod registry;
 mod types;
 
-pub use asks::{IssueChange, NewIssue, NewLineComment, NewReview, TokenUse};
+pub use asks::{CloseAs, IssueChange, NewIssue, NewLineComment, NewReview, TokenUse};
 pub use error::HubError;
 pub use issues::{HubIssue, HubIssueComment, HubIssues, HubMilestone};
 pub use registry::Hubs;

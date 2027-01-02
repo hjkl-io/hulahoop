@@ -34,7 +34,7 @@ impl Text {
     }
 }
 
-/// The first failure of a pass that goes on when the hub refuses one task.
+/// The first failure of passes that go on when the hub refuses one task.
 #[derive(Default)]
 pub(super) struct Failures {
     first: Option<Error>,
@@ -67,7 +67,8 @@ impl Failures {
         self.first.get_or_insert(error);
     }
 
-    fn outcome(self) -> Result<()> {
+    /// The first failure the passes went on after, if any.
+    pub(super) fn outcome(self) -> Result<()> {
         self.first.map_or(Ok(()), Err)
     }
 }
@@ -98,14 +99,12 @@ pub(super) fn own_link<'a>(
 
 impl Engine {
     /// Sends what the hub lacks: the milestones, then new issues, then the
-    /// text and the milestone of those whose task changed. Answers `false`, and
-    /// sends nothing, when the login may not write issues.
-    pub(super) async fn publish_issues(&self, round: &Round<'_>) -> Result<bool> {
-        let allowed = round.login.may_write_issues(round.owner, round.name);
-        if !allowed.await? {
-            return Ok(false);
-        }
-        let mut failures = Failures::default();
+    /// text and the milestone of those whose task changed.
+    pub(super) async fn publish_issues(
+        &self,
+        round: &Round<'_>,
+        failures: &mut Failures,
+    ) -> Result<()> {
         let waiting = IssueService::new(&self.db)
             .unpublished_in(round.repo.id, NEW_PER_ROUND)
             .await?;
@@ -120,7 +119,7 @@ impl Engine {
             .chain(tasks.values())
             .filter_map(|task| task.milestone_id)
             .collect();
-        let numbers = self.send_milestones(round, &wanted, &mut failures).await?;
+        let numbers = self.send_milestones(round, &wanted, failures).await?;
 
         for task in &waiting {
             // Without its milestone it waits, rather than show outside it.
@@ -133,10 +132,8 @@ impl Engine {
                 failures.take(self.send_text(round, link, task).await)?;
             }
         }
-        self.attach_issues(round, &links, &tasks, &numbers, &mut failures)
-            .await?;
-        failures.outcome()?;
-        Ok(true)
+        self.attach_issues(round, &links, &tasks, &numbers, failures)
+            .await
     }
 
     /// Files a task as an issue in its hub milestone and links the two.
@@ -166,6 +163,7 @@ impl Engine {
             title: Some(&task.title),
             body: Some(&text.body),
             milestone: None,
+            close: None,
         };
         let number = link.number;
         let issue = round
