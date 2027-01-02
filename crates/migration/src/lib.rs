@@ -11,6 +11,7 @@ mod m20261231_092757_connector_decision_bar;
 mod m20261231_185927_repos_issue_sync;
 mod m20270101_020840_hub_issue_records;
 mod m20270101_234700_hub_milestones;
+mod m20270102_120000_hub_issue_close_sent;
 mod run;
 mod sql;
 
@@ -42,6 +43,7 @@ impl MigratorTrait for Migrator {
             Box::new(m20261231_185927_repos_issue_sync::Migration),
             Box::new(m20270101_020840_hub_issue_records::Migration),
             Box::new(m20270101_234700_hub_milestones::Migration),
+            Box::new(m20270102_120000_hub_issue_close_sent::Migration),
         ]
     }
 }

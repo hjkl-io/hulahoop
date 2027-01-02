@@ -2,7 +2,7 @@
 
 use super::client::{Github, MAX_PAGES};
 use super::read::{has_number, issue_of, milestone_of};
-use crate::hub::{HubIssue, HubMilestone, IssueChange, NewIssue};
+use crate::hub::{CloseAs, HubIssue, HubMilestone, IssueChange, NewIssue};
 use anyhow::{anyhow, Result};
 use reqwest::Method;
 use serde_json::{json, Map, Value};
@@ -95,6 +95,14 @@ fn fields_of(change: &IssueChange<'_>) -> Value {
     }
     if let Some(milestone) = change.milestone {
         fields.insert("milestone".into(), json!(milestone));
+    }
+    if let Some(reason) = change.close {
+        let reason = match reason {
+            CloseAs::Completed => "completed",
+            CloseAs::NotPlanned => "not_planned",
+        };
+        fields.insert("state".into(), json!("closed"));
+        fields.insert("state_reason".into(), json!(reason));
     }
     Value::Object(fields)
 }

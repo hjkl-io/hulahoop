@@ -30,6 +30,8 @@ pub struct Model {
     #[sea_orm(column_type = "Text")]
     pub created_at: String,
     pub milestone_number: Option<i64>,
+    #[sea_orm(column_type = "Text", nullable)]
+    pub close_sent_at: Option<String>,
 }
 
 #[derive(Copy, Clone, Debug, EnumIter, DeriveRelation)]

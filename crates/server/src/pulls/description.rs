@@ -1,12 +1,16 @@
 //! The title and description a task's pull request is opened or updated with.
-//! What an agent gave is used exactly; otherwise the task's title, and the
-//! run's summary followed by the reviewer's verdict. Neither names Hulahoop.
+//! What an agent gave is used as it is; otherwise the task's title, and the
+//! run's summary followed by the reviewer's verdict. Neither names Hulahoop. The
+//! description of a task that is a hub issue ends with the line that closes it.
 
 use crate::db;
 use crate::engine::Engine;
 use crate::model::{Issue, Run};
-use crate::services::ReviewService;
+use crate::services::{HubIssueService, RepoService, ReviewService};
 use anyhow::Result;
+
+/// Most characters GitHub takes in a description.
+const MOST: usize = 65_536;
 
 /// What a default description is made of, or the one an agent gave.
 struct Parts<'a> {
@@ -40,15 +44,51 @@ impl Engine {
             summary: run.and_then(|run| run.summary.as_deref()),
             review: review.as_deref(),
         });
+        let body = match self.closing_line(issue).await? {
+            Some(line) => with_closing_line(body, &line),
+            None => body,
+        };
         Ok((title(issue), body))
+    }
+
+    /// A fingerprint of what the pull request's text holds besides the run's
+    /// own words: the text an agent gave and the closing line. `None` without
+    /// either. A push records it, so a change of it alone updates the pull
+    /// request.
+    pub(crate) async fn pull_text_pin(&self, issue: &Issue) -> Result<Option<String>> {
+        let given = issue.given_text_pin();
+        let Some(line) = self.closing_line(issue).await? else {
+            return Ok(given);
+        };
+        let given = given.unwrap_or_default();
+        Ok(Some(db::sha256_hex(
+            format!("{given}\u{0}{line}").as_bytes(),
+        )))
+    }
+
+    /// The line that has the hub close the task's issue when the pull request
+    /// is merged. `None` for a task without an issue, or whose issue is in
+    /// another repository that has no full name.
+    async fn closing_line(&self, issue: &Issue) -> Result<Option<String>> {
+        let link = HubIssueService::new(&self.db).of_issue(issue.id).await?;
+        let Some(link) = link else {
+            return Ok(None);
+        };
+        let number = link.number;
+        if issue.repo_id == Some(link.repo_id) {
+            return Ok(Some(format!("Fixes #{number}")));
+        }
+        let repo = RepoService::new(&self.db).get(link.repo_id).await?;
+        Ok(repo
+            .full_name()
+            .map(|name| format!("Fixes {name}#{number}")))
     }
 }
 
 impl Issue {
     /// A fingerprint of the pull request text an agent gave, `None` when it
-    /// gave none. A push records it, so new text alone updates the pull
-    /// request.
-    pub(crate) fn given_text_pin(&self) -> Option<String> {
+    /// gave none. Part of [`Engine::pull_text_pin`].
+    fn given_text_pin(&self) -> Option<String> {
         if self.pr_title.is_none() && self.pr_description.is_none() {
             return None;
         }
@@ -65,6 +105,21 @@ fn title(issue: &Issue) -> String {
         .pr_title
         .clone()
         .unwrap_or_else(|| issue.title.clone())
+}
+
+/// `body` with `line` last, after a blank line, unless a line of it says the
+/// same already. A body too long for both is cut.
+fn with_closing_line(body: String, line: &str) -> String {
+    if body
+        .lines()
+        .any(|held| held.trim().eq_ignore_ascii_case(line))
+    {
+        return body;
+    }
+    let end = format!("\n\n{line}");
+    let room = MOST.saturating_sub(end.chars().count());
+    let kept: String = body.trim_end().chars().take(room).collect();
+    format!("{kept}{end}")
 }
 
 fn description(parts: Parts) -> String {

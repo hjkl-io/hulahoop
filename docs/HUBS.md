@@ -33,9 +33,9 @@ one.
 | Checks | `Hub::checks`; `Hub::failed_ci_runs`, `ci_run` and `rerun_failed` to run failed ones again | no |
 | Notes a check left on lines | `CheckDetails::check_notes`, offered through `Hub::check_details` | yes |
 | Issues and their comments | `HubIssues::issues_since`, `issue_comments_since`, offered through `Hub::issues`. Both answer what changed at or after a moment, least recently changed first; a pull request is never answered as an issue | yes |
-| Write issues and milestones | `HubIssues::create_issue`, `change_issue`, `milestones`, `create_milestone`, `rename_milestone`; `HubLogin::may_write_issues` says beforehand whether the login may. `issue_sync/publish.rs` calls `create_issue` and `change_issue`; `issue_sync/milestones.rs` calls `change_issue` and the milestone methods | yes |
+| Write issues and milestones | `HubIssues::create_issue`, `change_issue`, `milestones`, `create_milestone`, `rename_milestone`; `HubLogin::may_write_issues` says beforehand whether the login may. `IssueChange::close` closes the issue with a reason, `CloseAs`. `issue_sync/close.rs` closes with `change_issue`; `issue_sync/publish.rs` calls `create_issue` and `change_issue`; `issue_sync/milestones.rs` calls `change_issue` and the milestone methods | yes |
 | Merge | `Hub::merge`, `update_branch`, `delete_branch` | no |
-| Learn about changes | No hub method. The server polls: `pull_sync_loop` in `crates/server/src/pulls/sync.rs` reads every linked repository each `SYNC_INTERVAL`, and `issue_sync_loop` in `crates/server/src/issue_sync/poll.rs` reads the issues and comments of every repository set to Inbound or Two-way, every 120 seconds and when the setting changes to either, with Hulahoop's own login. On Two-way the same round then publishes tasks | |
+| Learn about changes | No hub method. The server polls: `pull_sync_loop` in `crates/server/src/pulls/sync.rs` reads every linked repository each `SYNC_INTERVAL`, and `issue_sync_loop` in `crates/server/src/issue_sync/poll.rs` reads the issues and comments of every repository set to Inbound or Two-way, every 120 seconds, when the setting changes to either and when a task with an issue is moved to Done or Cancelled, with Hulahoop's own login. In both modes the same round then closes the issues of finished tasks, and on Two-way publishes tasks | |
 
 Three calls carry a rule the server relies on. `merge` and `update_branch` must
 refuse when the branch is no longer at the `head` they are given, and
@@ -44,8 +44,32 @@ refuse when the branch is no longer at the `head` they are given, and
 Two calls on milestones carry one too: `create_milestone` and `rename_milestone`
 must refuse a title another milestone holds.
 
-Closing an issue and commenting on one are not here yet. They arrive on
-`HubIssues`.
+Commenting on an issue is not here yet. It arrives on `HubIssues`.
+
+## Closing
+
+On Inbound and on Two-way, a round of the issue poll closes the issues of
+finished tasks (`crates/server/src/issue_sync/close.rs`), after its issues and
+comments were read without a failure and before anything is published:
+
+- A Cancelled task's issue is closed as not planned. The issue of a task that is
+  Done, or whose pull request was merged, is closed as completed. Why a task was
+  abandoned stays in Hulahoop.
+- An issue is closed once per finish; `hub_issues.close_sent_at` holds when. One
+  that is closed already is left as it is, and one that somebody opens again on
+  the hub stays open. A task that is reopened does not reopen its issue, and
+  its next finish closes the issue again.
+- Every round first asks `HubLogin::may_write_issues`. When the login may not,
+  nothing is closed or published and the repository shows why, in both modes.
+- An issue the hub refuses to close, also one deleted there, does not stop the
+  next one or the publishing, and is tried again each round. A rate limit, a 401
+  or 403, and a hub that cannot be reached end the round.
+
+The description of a task's pull request ends with `Fixes #<number>`, or
+`Fixes <owner>/<name>#<number>` for an issue of another repository
+(`crates/server/src/pulls/description.rs`), so a merge into the default branch
+closes the issue at once. The line is not added twice. An open pull request gets
+it at the task's next handover to In review.
 
 ## Tasks published as issues
 
@@ -245,7 +269,8 @@ The server says GitHub in these on any hub:
 | "GitHub could not be asked about pull request …", "github reports … merged but names no revision", "Pull request … is still open on GitHub. …" | `finish.rs` |
 | "no GitHub app is connected" | `gql/repository.rs` |
 | "GitHub is not connected. Connect it in Connectors." | `issue_sync/setting.rs` |
-| "GitHub is not connected, or its App cannot reach …", "Hulahoop's GitHub App may not read issues in …. Grant it the Issues permission.", "Hulahoop's GitHub App may not write issues in …. Grant it Issues: Read and write." | `issue_sync/poll.rs` |
+| "GitHub is not connected, or its App cannot reach …", "Hulahoop's GitHub App may not read issues in …. Grant it the Issues permission.", "Hulahoop's GitHub App may not write issues in …: closing an issue and posting a comment will not work, and on Two-way nothing is published. Grant it Issues: Read and write." | `issue_sync/poll.rs` |
+| "…'s issue #… was not closed: …" | `issue_sync/close.rs` |
 | "… was not published: …", "…'s issue #… was not updated: …" | `issue_sync/publish.rs` |
 | "Issue #… was closed on GitHub.", "Issue #… was reopened on GitHub." | `issue_sync/import.rs` |
 | "…'s title and description come from GitHub issue #…. Edit them there." | `issue_sync/owned_text.rs` |

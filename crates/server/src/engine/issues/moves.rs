@@ -104,6 +104,7 @@ impl Engine {
         }
         self.record_status_event(issue_id, issue_before.status_enum(), target, actor)
             .await?;
+        self.wake_issue_sync_when_finished(issue_id, target).await;
         // Back where its repository was chosen, before anything was written
         // there, a task chooses again.
         let issue = IssueService::new(&self.db).get(issue_id).await?;
@@ -143,6 +144,21 @@ impl Engine {
                 .await;
         }
         IssueService::new(&self.db).get(issue_id).await
+    }
+
+    /// A finished task's hub issue is closed by the issue poll; this has it run
+    /// now. Without the wake the next round closes it, so a failure is logged.
+    async fn wake_issue_sync_when_finished(&self, issue_id: Uuid, target: IssueStatus) {
+        if !matches!(target, IssueStatus::Done | IssueStatus::Cancelled) {
+            return;
+        }
+        match HubIssueService::new(&self.db).of_issue(issue_id).await {
+            Ok(Some(_)) => self.issue_sync.wake.notify_one(),
+            Ok(None) => {}
+            Err(error) => {
+                tracing::warn!(issue = %issue_id, %error, "could not wake the issue sync");
+            }
+        }
     }
 
     /// What a run on this status *is*, for the record: a review, or work.

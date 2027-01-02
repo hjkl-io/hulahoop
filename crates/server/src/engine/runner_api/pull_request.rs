@@ -13,8 +13,8 @@ impl Engine {
     /// column. Once it is open, every newer published head is pushed to the same
     /// pull request. The turn named is the newest one that published a head: a
     /// reviewer publishes none, and naming it asks the runner to push a branch that
-    /// does not exist. New text an agent gave for the pull request is pushed
-    /// too, though the head is the one already there.
+    /// does not exist. New text an agent gave for the pull request, or a
+    /// closing line it did not have, is pushed too, though the head is the one already there.
     pub(in crate::engine) async fn ensure_pull_request(&self, issue: &Issue) -> Result<()> {
         // A task with no repository has nothing to push and nowhere to open a
         // pull request; the transition is the whole handover.
@@ -42,7 +42,7 @@ impl Engine {
             .await?;
             return Ok(());
         };
-        let text = issue.given_text_pin();
+        let text = self.pull_text_pin(issue).await?;
         if let Some(pushed) = pushed {
             if pushed.run_id == Some(run_id.to_string()) && pushed.text == text {
                 return Ok(());

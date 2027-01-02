@@ -78,6 +78,7 @@ impl<'a> HubIssueService<'a> {
             hub_updated_at: Set(new.hub_updated_at.map(str::to_string)),
             created_at: Set(now_rfc3339()),
             milestone_number: Set(new.milestone_number),
+            close_sent_at: Set(None),
         };
         HubIssues::insert(row)
             .exec_without_returning(connection)
@@ -160,6 +161,36 @@ impl<'a> HubIssueService<'a> {
             update = update.col_expr(Column::HubUpdatedAt, Expr::val(at));
         }
         update.exec(&self.db.orm).await?;
+        Ok(())
+    }
+
+    /// Records that Hulahoop closed the issue at `at`. `hub_updated_at` is left
+    /// alone for `None`.
+    pub async fn set_closed(
+        &self,
+        issue_id: Uuid,
+        at: &str,
+        hub_updated_at: Option<&str>,
+    ) -> Result<()> {
+        let mut update = HubIssues::update_many()
+            .col_expr(Column::State, Expr::val("closed"))
+            .col_expr(Column::CloseSentAt, Expr::val(at))
+            .filter(Column::IssueId.eq(issue_id));
+        if let Some(at) = hub_updated_at {
+            update = update.col_expr(Column::HubUpdatedAt, Expr::val(at));
+        }
+        update.exec(&self.db.orm).await?;
+        Ok(())
+    }
+
+    /// Records when the close of the task's issue was settled; `None` makes
+    /// the task's next finish close it again.
+    pub async fn set_close_sent(&self, issue_id: Uuid, at: Option<&str>) -> Result<()> {
+        HubIssues::update_many()
+            .col_expr(Column::CloseSentAt, Expr::val(at))
+            .filter(Column::IssueId.eq(issue_id))
+            .exec(&self.db.orm)
+            .await?;
         Ok(())
     }
 

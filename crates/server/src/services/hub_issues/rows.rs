@@ -27,6 +27,9 @@ pub struct HubIssueLink {
     pub hub_updated_at: Option<String>,
     /// The hub milestone Hulahoop last attached.
     pub milestone_number: Option<i64>,
+    /// When the close of its finished task was sent, or found done on the hub.
+    /// `None` for an unfinished task and for a close still to send.
+    pub close_sent_at: Option<String>,
     pub created_at: String,
 }
 
@@ -59,6 +62,7 @@ impl From<Model> for HubIssueLink {
             text_seen: row.text_seen,
             hub_updated_at: row.hub_updated_at,
             milestone_number: row.milestone_number,
+            close_sent_at: row.close_sent_at,
             created_at: row.created_at,
         }
     }
