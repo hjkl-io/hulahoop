@@ -56,7 +56,7 @@ pub(super) struct Round<'a> {
 }
 
 /// What a round needs of a repository and its hub, before anything is read.
-struct Reached {
+pub(super) struct Reached {
     sync: HubIssueSync,
     workspace: Uuid,
     owner: String,
@@ -66,7 +66,7 @@ struct Reached {
 }
 
 impl Reached {
-    fn round<'a>(&'a self, repo: &'a Repo) -> Result<Round<'a>> {
+    pub(super) fn round<'a>(&'a self, repo: &'a Repo) -> Result<Round<'a>> {
         let Some(hub) = self.client.issues() else {
             bail!(
                 "The hub that holds `{}` has no issues to read.",
@@ -191,7 +191,7 @@ impl Engine {
     }
 
     /// Finds the repository on its hub, with Hulahoop's own login.
-    async fn reach(&self, repo: &Repo) -> Result<Reached> {
+    pub(super) async fn reach(&self, repo: &Repo) -> Result<Reached> {
         // First, so that there is a row to record a problem on.
         let sync = self.begun_sync(repo.id).await?;
         let unreachable = || {

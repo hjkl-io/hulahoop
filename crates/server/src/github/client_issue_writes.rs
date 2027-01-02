@@ -1,8 +1,8 @@
 //! What [`Github`] writes to a repository's issues, and its milestones.
 
 use super::client::{Github, MAX_PAGES};
-use super::read::{has_number, issue_of, milestone_of};
-use crate::hub::{CloseAs, HubIssue, HubMilestone, IssueChange, NewIssue};
+use super::read::{has_number, issue_comment_of, issue_of, milestone_of};
+use crate::hub::{CloseAs, HubIssue, HubIssueComment, HubMilestone, IssueChange, NewIssue};
 use anyhow::{anyhow, Result};
 use reqwest::Method;
 use serde_json::{json, Map, Value};
@@ -36,6 +36,21 @@ impl Github {
         let body = fields_of(change);
         let changed = self.send(Method::PATCH, &path, &[], Some(&body)).await?;
         Ok(issue_of(&numbered(changed, "the changed issue")?))
+    }
+
+    /// Writes a comment on an issue.
+    pub async fn comment_on_issue(
+        &self,
+        owner: &str,
+        repo: &str,
+        number: i64,
+        body: &str,
+    ) -> Result<HubIssueComment> {
+        let path = format!("/repos/{owner}/{repo}/issues/{number}/comments");
+        let body = json!({"body": body});
+        let written = self.send(Method::POST, &path, &[], Some(&body)).await?;
+        issue_comment_of(&written)
+            .ok_or_else(|| anyhow!("GitHub answered the new comment without its issue"))
     }
 
     /// The repository's milestones, open and closed.

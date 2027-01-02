@@ -1,5 +1,6 @@
 //! A `hub_issue_comments` row as the server uses it.
 
+use crate::services::hub_issues::BY_HULAHOOP;
 use hulahoop_entity::hub_issue_comments::Model;
 use uuid::Uuid;
 
@@ -24,6 +25,11 @@ impl HubCommentMap {
     /// own people.
     pub fn from_outside(&self) -> Option<&str> {
         self.outside.then_some(self.author_login.as_str())
+    }
+
+    /// Hulahoop wrote it on the hub: it was posted from the task.
+    pub fn posted(&self) -> bool {
+        self.created_by == BY_HULAHOOP
     }
 }
 

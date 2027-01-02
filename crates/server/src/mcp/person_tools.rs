@@ -8,13 +8,15 @@ use super::run_tools::{comments_json, task_json};
 use super::tools::Args;
 use super::{
     activity_tools, artifact_tools, ask_tools, change_tools, checklist_tools, comment_resume_tools,
-    decision_tools, issue_sync_tools, link_tools, marker_tools, note_tools, proposal_tools,
-    pull_action_tools, report_tools, routine_tools, split_tools, turn_tools, updates_tools,
+    decision_tools, hub_comment_tools, issue_sync_tools, link_tools, marker_tools, note_tools,
+    proposal_tools, pull_action_tools, report_tools, routine_tools, split_tools, turn_tools,
+    updates_tools,
 };
 use super::{undo, Touched};
 use crate::auth;
 use crate::engine;
 use crate::engine::Engine;
+use crate::mentions::Commenter;
 use crate::model::Issue;
 use crate::outside::leaves_the_line;
 use crate::parents::ParentMove;
@@ -42,6 +44,17 @@ impl Actor {
             engine.accept_outside(issue, self.user).await?;
         }
         Ok(())
+    }
+
+    /// Who a comment of this call is by: Lumi writes it as its own, and what
+    /// follows from it is done for the person it acts for.
+    pub(super) fn commenter(&self) -> Commenter {
+        match self.lumi {
+            Some(_) => Commenter::Lumi {
+                acts_for: self.user,
+            },
+            None => Commenter::Person(Some(self.user)),
+        }
     }
 }
 
@@ -100,6 +113,9 @@ pub(super) async fn call(
         }
         other if comment_resume_tools::offers(other) => {
             comment_resume_tools::call(engine, actor, other, args, touched).await
+        }
+        other if hub_comment_tools::offers(other) => {
+            hub_comment_tools::call(engine, actor, other, args, touched).await
         }
         other if turn_tools::offers(other) => {
             turn_tools::call(engine, user, other, args, touched).await

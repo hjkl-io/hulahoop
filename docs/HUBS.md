@@ -34,6 +34,7 @@ one.
 | Notes a check left on lines | `CheckDetails::check_notes`, offered through `Hub::check_details` | yes |
 | Issues and their comments | `HubIssues::issues_since`, `issue_comments_since`, offered through `Hub::issues`. Both answer what changed at or after a moment, least recently changed first; a pull request is never answered as an issue | yes |
 | Write issues and milestones | `HubIssues::create_issue`, `change_issue`, `milestones`, `create_milestone`, `rename_milestone`; `HubLogin::may_write_issues` says beforehand whether the login may. `IssueChange::close` closes the issue with a reason, `CloseAs`. `issue_sync/close.rs` closes with `change_issue`; `issue_sync/publish.rs` calls `create_issue` and `change_issue`; `issue_sync/milestones.rs` calls `change_issue` and the milestone methods | yes |
+| Comment on an issue | `HubIssues::comment_on_issue`, as the login the hub is reached with. `issue_sync/answer.rs` calls it | yes |
 | Merge | `Hub::merge`, `update_branch`, `delete_branch` | no |
 | Learn about changes | No hub method. The server polls: `pull_sync_loop` in `crates/server/src/pulls/sync.rs` reads every linked repository each `SYNC_INTERVAL`, and `issue_sync_loop` in `crates/server/src/issue_sync/poll.rs` reads the issues and comments of every repository set to Inbound or Two-way, every 120 seconds, when the setting changes to either and when a task with an issue is moved to Done or Cancelled, with Hulahoop's own login. In both modes the same round then closes the issues of finished tasks, and on Two-way publishes tasks | |
 
@@ -43,8 +44,6 @@ refuse when the branch is no longer at the `head` they are given, and
 
 Two calls on milestones carry one too: `create_milestone` and `rename_milestone`
 must refuse a title another milestone holds.
-
-Commenting on an issue is not here yet. It arrives on `HubIssues`.
 
 ## Closing
 
@@ -70,6 +69,32 @@ The description of a task's pull request ends with `Fixes #<number>`, or
 (`crates/server/src/pulls/description.rs`), so a merge into the default branch
 closes the issue at once. The line is not added twice. An open pull request gets
 it at the task's next handover to In review.
+
+## Answering a reporter
+
+A person can post a comment from a task to the task's issue, so that whoever
+filed it reads the answer (`crates/server/src/issue_sync/answer.rs`): `addComment`
+with `postToHub: true`, or the person tool `post_comment`. Lumi posts only when a
+person asks for it in the conversation. Every other comment, and everything an
+agent or the server writes, stays in Hulahoop.
+
+- It is posted while the person waits, not by a round of the poll, and by
+  Hulahoop's own login, not the person's.
+- The hub is written first, and the comment is stored on the task only when the
+  hub took it. Nothing is written on either side when the comment is blank, when
+  the task has no issue, when the sync of the issue's repository is off, when the
+  hub is not reached, when `HubLogin::may_write_issues` answers no, or when the
+  hub refuses the comment. The repository is the one the issue is in, whatever
+  repository the task has now. A closed issue and a finished task can still be
+  answered.
+- The stored comment is tied to the hub's (`hub_issue_comments`, created by
+  `hulahoop`), so no round brings it back. The post holds the poll's lock until
+  the tie is stored, and so may wait for a round under way.
+- When the hub took the comment and it could not be stored here, the person is
+  told so, and the next round brings it in as a comment from the hub.
+- The hub gets the text, cut at 60 000 characters, and the line
+  `— <name>, via Hulahoop`; the name is `Lumi` for Lumi's. The task keeps the
+  text as written. An `@name` goes out as written.
 
 ## Tasks published as issues
 
@@ -270,6 +295,7 @@ The server says GitHub in these on any hub:
 | "no GitHub app is connected" | `gql/repository.rs` |
 | "GitHub is not connected. Connect it in Connectors." | `issue_sync/setting.rs` |
 | "GitHub is not connected, or its App cannot reach …", "Hulahoop's GitHub App may not read issues in …. Grant it the Issues permission.", "Hulahoop's GitHub App may not write issues in …: closing an issue and posting a comment will not work, and on Two-way nothing is published. Grant it Issues: Read and write." | `issue_sync/poll.rs` |
+| "`…` has no GitHub issue, so there is nowhere to post this.", "The comment was not posted to GitHub, and was not stored here: …", "The comment is on GitHub, but could not be stored here" | `issue_sync/answer.rs` |
 | "…'s issue #… was not closed: …" | `issue_sync/close.rs` |
 | "… was not published: …", "…'s issue #… was not updated: …" | `issue_sync/publish.rs` |
 | "Issue #… was closed on GitHub.", "Issue #… was reopened on GitHub." | `issue_sync/import.rs` |

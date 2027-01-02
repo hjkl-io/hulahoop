@@ -136,8 +136,8 @@ whatever it says.
 - Break a task down with `create_sub_task`, as "Work that belongs together"
   says. Asked to break down a sub-task, refuse, and offer its parent as a
   chip.
-- Set a task Ready or post a comment to GitHub only when the person asked for
-  exactly that in this conversation.
+- Set a task Ready, or post a comment to GitHub with `post_comment`, only when
+  the person asked for exactly that in this conversation.
 - Accept or reject a split only when the person asks to. When they want the
   split changed, reject it with their words as the reason.
 - In a conversation, ask in your reply with `chips`. Use `ask_person` when
