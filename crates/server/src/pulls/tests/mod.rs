@@ -37,6 +37,7 @@ use uuid::Uuid;
 
 mod actions;
 mod ci_state;
+mod closing_line;
 mod conflict_check;
 mod conflicts_from_hub;
 pub(crate) mod fake_upkeep;

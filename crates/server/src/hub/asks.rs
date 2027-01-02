@@ -36,6 +36,15 @@ pub struct NewIssue<'a> {
     pub milestone: Option<i64>,
 }
 
+/// Why an issue is closed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CloseAs {
+    /// Its work is done.
+    Completed,
+    /// Its work will not be done.
+    NotPlanned,
+}
+
 /// What to change on an issue. `None` keeps a field as it is.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct IssueChange<'a> {
@@ -46,6 +55,8 @@ pub struct IssueChange<'a> {
     /// The number of the milestone to put it in; `Some(None)` takes it out of
     /// the one it is in.
     pub milestone: Option<Option<i64>>,
+    /// Closes the issue, saying why. `None` keeps its state.
+    pub close: Option<CloseAs>,
 }
 
 /// What a repository token is for, which decides how much it may do.

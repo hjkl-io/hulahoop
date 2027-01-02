@@ -98,7 +98,15 @@ async fn a_finished_task_and_one_that_moved_away_keep_their_issue() {
     w.edit_task(task, TextField::Title, "It wobbled once").await;
     w.round().await;
     assert_follows(&w, task, number).await;
-    assert_eq!(w.writes(), ["create_issue", "change_issue", "change_issue"]);
+    assert_eq!(w.hub().issue(number).state, "closed");
+    // The close, once, and the two texts.
+    let sent = [
+        "create_issue",
+        "change_issue",
+        "change_issue",
+        "change_issue",
+    ];
+    assert_eq!(w.writes(), sent);
 }
 
 #[tokio::test]

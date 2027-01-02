@@ -5,7 +5,8 @@ use super::memory::{MemoryHub, MemoryKind, BOT, MEMORY};
 use crate::db::Db;
 use crate::engine::Engine;
 use crate::hub::{
-    Hub, HubError, HubIssue, HubIssues, HubKind, HubLogin, HubRepo, IssueChange, NewIssue, TokenUse,
+    CloseAs, Hub, HubError, HubIssue, HubIssues, HubKind, HubLogin, HubRepo, IssueChange, NewIssue,
+    TokenUse,
 };
 use crate::services::testing::TestDb;
 use anyhow::Result;
@@ -109,7 +110,7 @@ async fn a_changed_issue_is_listed_again_and_keeps_what_was_not_given() {
     let wording = IssueChange {
         title: Some("It wobbles a lot"),
         body: Some("Daily."),
-        milestone: None,
+        ..IssueChange::default()
     };
     let worded = change(&hub, number, &wording).await.unwrap();
     assert_eq!(worded.title, "It wobbles a lot");
@@ -125,6 +126,26 @@ async fn a_changed_issue_is_listed_again_and_keeps_what_was_not_given() {
     assert_eq!(off.milestone, None);
     assert_eq!(off.title, "It wobbles a lot");
     assert_eq!(hub.issue(number), off);
+}
+
+#[tokio::test]
+async fn a_closed_issue_keeps_its_reason_until_it_is_opened_again() {
+    let hub = MemoryHub::default();
+    hub.file_issue(3, "Filed before", None, "ada");
+    for reason in [CloseAs::Completed, CloseAs::NotPlanned] {
+        assert_eq!(hub.closed_as(3), None);
+        let closing = IssueChange {
+            close: Some(reason),
+            ..IssueChange::default()
+        };
+        let closed = change(&hub, 3, &closing).await.unwrap();
+        assert_eq!(closed.state, "closed");
+        assert_eq!(closed.title, "Filed before");
+        change(&hub, 3, &IssueChange::default()).await.unwrap();
+        assert_eq!(hub.issue(3).state, "closed", "not given, so kept");
+        assert_eq!(hub.closed_as(3), Some(reason));
+        hub.reopen_issue(3);
+    }
 }
 
 #[tokio::test]
@@ -307,8 +328,11 @@ fn the_guide_lists_the_writes() {
         "create_milestone",
         "rename_milestone",
         "may_write_issues",
+        "IssueChange::close",
     ] {
         assert!(row.contains(name), "{name}: {row}");
     }
     assert!(!GUIDE.contains("Milestones, and writing and closing an issue, are not here"));
+    assert!(!GUIDE.contains("Closing an issue and commenting on one are not here yet"));
+    assert!(GUIDE.contains("Commenting on an issue is not here yet"));
 }

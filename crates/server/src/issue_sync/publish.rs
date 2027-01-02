@@ -166,6 +166,7 @@ impl Engine {
             title: Some(&task.title),
             body: Some(&text.body),
             milestone: None,
+            close: None,
         };
         let number = link.number;
         let issue = round

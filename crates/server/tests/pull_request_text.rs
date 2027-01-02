@@ -8,9 +8,10 @@
 
 use chrono::{Duration, Utc};
 use hulahoop_server::api::ApiState;
-use hulahoop_server::db::Db;
+use hulahoop_server::db::{sha256_hex, Db};
 use hulahoop_server::engine::Engine;
-use hulahoop_server::services::{RunnerJobService, SkillService};
+use hulahoop_server::services::hub_issues::{NewLink, BY_HUB};
+use hulahoop_server::services::{HubIssueService, RunnerJobService, SkillService};
 use serde_json::{json, Value};
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -651,4 +652,95 @@ async fn a_skill_that_says_titles_start_with_fix_gives_a_fix_title() {
     let title = text(&pull, "title");
     assert!(title.starts_with("fix:"), "{title}");
     assert_eq!(title, format!("fix: {TITLE}"));
+}
+
+// --- The task is an issue on the hub -----------------------------------------------
+
+impl Fixture {
+    /// The task is issue #41 of its repository.
+    async fn is_issue_41(&self) {
+        let link = NewLink {
+            issue_id: self.task,
+            repo_id: self.repo,
+            number: 41,
+            url: "https://github.com/acme/shop/issues/41",
+            created_by: BY_HUB,
+            author_login: "octocat",
+            outside: false,
+            state: "open",
+            text_seen: "aa01",
+            hub_updated_at: None,
+            milestone_number: None,
+        };
+        HubIssueService::link_in(&self.engine.db.orm, link)
+            .await
+            .unwrap();
+    }
+
+    /// The pin of the text the newest `open_pr` job was queued for.
+    async fn queued_pin(&self) -> Option<String> {
+        sqlx::query_scalar("select json_extract(payload, '$.text') from runner_jobs where issue_id = ? and kind = 'open_pr' order by created_at desc limit 1")
+            .bind(self.task)
+            .fetch_one(&self.engine.db.pool)
+            .await
+            .unwrap()
+    }
+}
+
+/// A turn that publishes a head, and the pin its push is queued with.
+async fn pin_of(given: Option<&str>, linked: bool) -> Option<String> {
+    let f = fixture().await;
+    if linked {
+        f.is_issue_41().await;
+    }
+    let run = f.turn().await;
+    if let Some(title) = given {
+        f.describe(run, json!({ "title": title })).await;
+    }
+    f.hand_over(run, SUMMARY, true).await;
+    f.queued_pin().await
+}
+
+/// Without an issue the pin is the one of the given text alone, so the pull
+/// requests open today are not pushed again.
+#[tokio::test]
+async fn the_pin_of_a_pull_request_covers_the_closing_line() {
+    let title = "fix: keep the total";
+    let given = sha256_hex(format!("{title}\u{0}").as_bytes());
+    assert_eq!(pin_of(None, false).await, None);
+    assert_eq!(pin_of(Some(title), false).await, Some(given.clone()));
+
+    let line = "Fixes #41";
+    assert_eq!(
+        pin_of(None, true).await,
+        Some(sha256_hex(format!("\u{0}{line}").as_bytes()))
+    );
+    assert_eq!(
+        pin_of(Some(title), true).await,
+        Some(sha256_hex(format!("{given}\u{0}{line}").as_bytes()))
+    );
+}
+
+#[tokio::test]
+async fn a_task_that_becomes_an_issue_later_has_the_line_added_once() {
+    let f = fixture().await;
+    let first = f.turn().await;
+    f.hand_over(first, SUMMARY, true).await;
+    f.pull_request_open_with(first).await;
+
+    f.is_issue_41().await;
+    f.back_in_progress().await;
+    let again = f.turn().await;
+    f.hand_over(again, "Nothing to change.", false).await;
+    assert_eq!(f.queued_open_prs().await, 1, "one push for the line");
+    let (job, spec) = f.claim_open_pr().await.expect("the open_pr job");
+    let pull = &spec["pull_request"];
+    assert_eq!(text(pull, "body").lines().last(), Some("Fixes #41"));
+    assert_eq!(pull["number"], 7, "the same pull request: {pull}");
+    f.job_done(&job, first).await;
+
+    f.back_in_progress().await;
+    let third = f.turn().await;
+    f.hand_over(third, "Nothing to change.", false).await;
+    assert_eq!(f.queued_open_prs().await, 0, "it has the line");
 }

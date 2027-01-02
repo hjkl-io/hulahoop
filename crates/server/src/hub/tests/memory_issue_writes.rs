@@ -3,7 +3,7 @@
 
 use super::memory::{refusal, MemoryHub, BOT};
 use super::memory_issues::{user, Issues};
-use crate::hub::{HubIssue, IssueChange, NewIssue};
+use crate::hub::{CloseAs, HubIssue, IssueChange, NewIssue};
 use anyhow::Result;
 
 impl Issues {
@@ -51,6 +51,17 @@ impl MemoryHub {
     /// is sent anyway still goes through.
     pub(crate) fn deny_issue_writes(&self) {
         self.held_issues().writes_denied = true;
+    }
+
+    /// Hulahoop's login may write issues again.
+    pub(crate) fn allow_issue_writes(&self) {
+        self.held_issues().writes_denied = false;
+    }
+
+    /// The reason the write that closed the issue gave. None for an open issue
+    /// and for one somebody closed on the hub.
+    pub(crate) fn closed_as(&self, number: i64) -> Option<CloseAs> {
+        self.held_issues().closed_as.get(&number).copied()
     }
 
     pub(super) fn denies_issue_writes(&self) -> bool {
@@ -118,7 +129,13 @@ impl MemoryHub {
             if let Some(milestone) = change.milestone {
                 issue.milestone = milestone;
             }
+            if change.close.is_some() {
+                issue.state = "closed".into();
+            }
         });
+        if let Some(reason) = change.close {
+            held.closed_as.insert(number, reason);
+        }
         Ok(held.issues[&number].clone())
     }
 }
