@@ -173,6 +173,49 @@ async fn an_issue_or_a_milestone_the_hub_does_not_hold_is_refused() {
 }
 
 #[tokio::test]
+async fn a_written_comment_is_the_bot_s_and_is_listed() {
+    let hub = MemoryHub::default();
+    hub.file_issue(3, "Filed before", None, "ada");
+    hub.comment_on_issue(3, "Mine too.", "bob");
+    let before = hub.moment();
+    let issues = issues(&hub);
+    let written = issues
+        .comment_on_issue("acme", "widgets", 3, "Fixed.")
+        .await
+        .unwrap();
+    assert_eq!((written.issue_number, written.body.as_str()), (3, "Fixed."));
+    assert_eq!(written.author.login, BOT);
+    assert!(written.author.bot);
+    assert!(written.created_at.is_some());
+    assert_eq!(hub.calls(), ["comment_on_issue"]);
+
+    let listed = issues
+        .issue_comments_since("acme", "widgets", Some(&before))
+        .await;
+    assert_eq!(listed.unwrap(), slice::from_ref(&written));
+    assert_eq!(hub.issue_comments(3).len(), 2);
+    assert_eq!(
+        since(&hub, &before).await,
+        [hub.issue(3)],
+        "its issue changed"
+    );
+}
+
+#[tokio::test]
+async fn a_comment_that_is_refused_is_not_held() {
+    let hub = MemoryHub::default();
+    hub.file_issue(3, "Filed before", None, "ada");
+    let issues = issues(&hub);
+    let nowhere = issues.comment_on_issue("acme", "widgets", 99, "Hi").await;
+    assert_eq!(refused(nowhere), Some(404));
+    hub.refuse_issue_writes(Some(403));
+    let denied = issues.comment_on_issue("acme", "widgets", 3, "Hi").await;
+    assert_eq!(refused(denied), Some(403));
+    assert_eq!(hub.issue_comments(3), []);
+    assert_eq!(hub.calls(), ["comment_on_issue"; 2], "a refusal is logged");
+}
+
+#[tokio::test]
 async fn two_milestones_never_share_a_title() {
     let hub = MemoryHub::default();
     assert_eq!(hub.file_milestone("Alpha"), 1);
@@ -334,5 +377,26 @@ fn the_guide_lists_the_writes() {
     }
     assert!(!GUIDE.contains("Milestones, and writing and closing an issue, are not here"));
     assert!(!GUIDE.contains("Closing an issue and commenting on one are not here yet"));
-    assert!(GUIDE.contains("Commenting on an issue is not here yet"));
+}
+
+#[test]
+fn the_guide_lists_the_comment_and_how_a_reporter_is_answered() {
+    let row = GUIDE
+        .lines()
+        .find(|line| line.starts_with("| Comment on an issue |"))
+        .expect("the operations table has a row for the comment");
+    assert!(row.contains("HubIssues::comment_on_issue"), "{row}");
+    assert!(!GUIDE.contains("Commenting on an issue is not here yet"));
+    assert!(GUIDE.contains("\n## Answering a reporter\n"));
+    let sentences = GUIDE
+        .lines()
+        .find(|line| line.contains("`issue_sync/answer.rs` |"))
+        .expect("the sentences that name GitHub have a row for the post");
+    for sentence in [
+        "has no GitHub issue, so there is nowhere to post this.",
+        "The comment was not posted to GitHub, and was not stored here",
+        "The comment is on GitHub, but could not be stored here",
+    ] {
+        assert!(sentences.contains(sentence), "{sentence}: {sentences}");
+    }
 }

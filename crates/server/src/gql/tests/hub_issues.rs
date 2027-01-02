@@ -156,9 +156,30 @@ async fn an_accepted_issue_no_longer_awaits_acceptance() {
     );
 }
 
-/// Keeps the text of every statement sqlx reports that reads `hub_issues`.
-#[derive(Clone, Default)]
-struct LinkReads(Arc<Mutex<Vec<String>>>);
+/// Keeps the text of every statement sqlx reports that names `table`.
+#[derive(Clone)]
+pub(super) struct TableReads {
+    table: &'static str,
+    seen: Arc<Mutex<Vec<String>>>,
+}
+
+impl TableReads {
+    /// Begins keeping them, for the rest of the process. sqlx reports a
+    /// statement from its connection's own thread, so the subscriber is the
+    /// process's; nextest gives each test its own process.
+    pub(super) fn begin(table: &'static str) -> Self {
+        let reads = Self {
+            table,
+            seen: Arc::default(),
+        };
+        subscriber::set_global_default(registry().with(reads.clone())).unwrap();
+        reads
+    }
+
+    pub(super) fn seen(&self) -> Vec<String> {
+        self.seen.lock().unwrap().clone()
+    }
+}
 
 /// An event's fields as one text.
 #[derive(Default)]
@@ -170,21 +191,19 @@ impl Visit for Fields {
     }
 }
 
-impl<S: Subscriber> Layer<S> for LinkReads {
+impl<S: Subscriber> Layer<S> for TableReads {
     fn on_event(&self, event: &Event<'_>, _: Context<'_, S>) {
         if event.metadata().target() != "sqlx::query" {
             return;
         }
         let mut fields = Fields::default();
         event.record(&mut fields);
-        if fields.0.contains("hub_issues") {
-            self.0.lock().unwrap().push(fields.0);
+        if fields.0.contains(self.table) {
+            self.seen.lock().unwrap().push(fields.0);
         }
     }
 }
 
-/// sqlx reports a statement from its connection's own thread, so the
-/// subscriber is the process's. nextest gives each test its own process.
 #[tokio::test]
 async fn a_list_of_tasks_reads_the_links_in_one_statement() {
     let board = board("hub-list").await;
@@ -195,8 +214,7 @@ async fn a_list_of_tasks_reads_the_links_in_one_statement() {
     // The change feed looks up each row written above, in the same table.
     board.engine.db.changes.settled().await;
 
-    let reads = LinkReads::default();
-    subscriber::set_global_default(registry().with(reads.clone())).unwrap();
+    let reads = TableReads::begin("hub_issues");
     let data = board
         .data(format!(
             r#"{{ issues(workspaceId: "{}") {{ number hubIssue {{ number }} }} }}"#,
@@ -219,7 +237,7 @@ async fn a_list_of_tasks_reads_the_links_in_one_statement() {
     let mut expected: Vec<(i64, Option<i64>)> = (1..=5).map(|n| (n, Some(n))).collect();
     expected.push((6, None));
     assert_eq!(listed, expected);
-    let reads = reads.0.lock().unwrap();
+    let reads = reads.seen();
     assert_eq!(reads.len(), 1, "{reads:#?}");
 }
 

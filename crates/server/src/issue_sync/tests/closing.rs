@@ -17,7 +17,7 @@ const REASON: &str = "Duplicate of #45.";
 
 impl SyncWorld {
     /// An issue somebody filed on the hub that came in; answers its task.
-    async fn came_in(&self, number: i64, title: &str, author: &str) -> Uuid {
+    pub(super) async fn came_in(&self, number: i64, title: &str, author: &str) -> Uuid {
         self.hub().file_issue(number, title, Some("Badly."), author);
         self.round().await;
         self.link(number).await.issue_id
@@ -31,7 +31,7 @@ impl SyncWorld {
         (task, link.number)
     }
 
-    async fn abandon(&self, task: Uuid) {
+    pub(super) async fn abandon(&self, task: Uuid) {
         let user = self.user().await;
         let engine = &self.base.engine;
         engine

@@ -21,7 +21,7 @@ type IssueEdit = Box<dyn FnOnce(&mut HubIssue) + Send>;
 #[derive(Default)]
 pub(super) struct Issues {
     pub(super) issues: BTreeMap<i64, HubIssue>,
-    comments: Vec<HubIssueComment>,
+    pub(super) comments: Vec<HubIssueComment>,
     /// Why each issue a write closed was closed, until it is opened again.
     pub(super) closed_as: HashMap<i64, CloseAs>,
     /// In number order.
@@ -66,7 +66,7 @@ impl Issues {
     }
 
     /// Stores a comment written at `now` and answers its id.
-    fn say(&mut self, number: i64, body: &str, author: &str, now: String) -> String {
+    pub(super) fn say(&mut self, number: i64, body: &str, author: &str, now: String) -> String {
         let id = format!("memory-{}", self.comments.len() + 1);
         self.comments.push(HubIssueComment {
             id: id.clone(),
@@ -138,6 +138,13 @@ impl MemoryHub {
         let mut held = self.held_issues();
         let now = held.change(number, |_| {});
         held.say(number, body, author, now)
+    }
+
+    /// The comments the hub holds on an issue, oldest first.
+    pub(crate) fn issue_comments(&self, number: i64) -> Vec<HubIssueComment> {
+        let mut comments = self.held_issues().comments.clone();
+        comments.retain(|comment| comment.issue_number == number);
+        comments
     }
 
     /// Gives a comment a new text, which changes its issue too.
@@ -247,6 +254,16 @@ impl HubIssues for MemoryHub {
         change: &IssueChange<'_>,
     ) -> Result<HubIssue> {
         MemoryHub::change_issue(self, number, change)
+    }
+
+    async fn comment_on_issue(
+        &self,
+        _: &str,
+        _: &str,
+        number: i64,
+        body: &str,
+    ) -> Result<HubIssueComment> {
+        self.write_comment(number, body)
     }
 
     async fn milestones(&self, _: &str, _: &str) -> Result<Vec<HubMilestone>> {
