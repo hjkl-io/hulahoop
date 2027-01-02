@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Comment, HubIssueRef, Issue, Run } from "../api";
 
@@ -44,7 +44,7 @@ const run = {
   finishedAt: "2026-03-01T12:01:00Z",
 } as unknown as Run;
 
-function show(over: Partial<Issue>) {
+const activity = (over: Partial<Issue>) => {
   const issue = {
     id: "i1",
     status: "in_progress",
@@ -55,10 +55,10 @@ function show(over: Partial<Issue>) {
     createdAt: "2026-03-01T09:00:00Z",
     ...over,
   } as unknown as Issue;
-  render(
-    <Activity issue={issue} agents={[]} draft="" onDraft={vi.fn()} onOpenTranscript={vi.fn()} onOpenTask={vi.fn()} onChanged={vi.fn()} onError={vi.fn()} />,
-  );
-}
+  return <Activity issue={issue} agents={[]} draft="" onDraft={vi.fn()} onOpenTranscript={vi.fn()} onOpenTask={vi.fn()} onChanged={vi.fn()} onError={vi.fn()} />;
+};
+
+const show = (over: Partial<Issue>) => render(activity(over));
 
 const rows = () => [...document.querySelectorAll<HTMLElement>(".act-list > li")];
 const kinds = () => rows().map((row) => (row.classList.contains("gh") ? "hub" : row.id));
@@ -95,5 +95,44 @@ describe("where a task came from, in its activity", () => {
     expect(kinds()).toEqual(["comment-c1", "hub"]);
     fireEvent.click(screen.getByRole("button", { name: "Agent runs" }));
     expect(kinds()).toEqual(["run-r1"]);
+  });
+});
+
+describe("the GitHub mark of a comment in the activity", () => {
+  const marks = () => [...document.querySelectorAll<HTMLElement>("#comment-c1 .hub-mark")];
+
+  it("says a comment was posted to GitHub, after its author's name", () => {
+    show({ comments: [{ ...comment, postedToHub: true }] });
+    expect(marks().map((mark) => mark.title)).toEqual(["Posted to GitHub"]);
+    expect(marks()[0].getAttribute("aria-label")).toBe("Posted to GitHub");
+    expect(document.querySelector("#comment-c1 .act-head strong + .hub-mark"), "the mark follows the name").toBe(marks()[0]);
+  });
+
+  it("says From GitHub once for a comment written there", () => {
+    show({ comments: [{ ...comment, author: "octo", authorType: "hub", postedToHub: true }] });
+    expect(marks().map((mark) => mark.title)).toEqual(["From GitHub"]);
+  });
+
+  it("is absent from a comment that was not posted", () => {
+    show({ comments: [{ ...comment, postedToHub: false }] });
+    expect(document.querySelector("#comment-c1")).not.toBeNull();
+    expect(marks()).toEqual([]);
+  });
+});
+
+describe("the comment box in the activity", () => {
+  it("offers to post to GitHub only on a task that can", () => {
+    show({ canPostToHub: true });
+    expect(screen.getByRole("checkbox", { name: "Also post to GitHub" })).toBeTruthy();
+    cleanup();
+    show({ canPostToHub: false });
+    expect(screen.queryByRole("checkbox")).toBeNull();
+  });
+
+  it("does not carry the tick over to the next task opened", () => {
+    const { rerender } = show({ canPostToHub: true });
+    fireEvent.click(screen.getByRole("checkbox"));
+    rerender(activity({ id: "i2", canPostToHub: true }));
+    expect(screen.getByRole<HTMLInputElement>("checkbox").checked).toBe(false);
   });
 });

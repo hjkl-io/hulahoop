@@ -1,4 +1,4 @@
-/* Says a comment was written on GitHub. */
+/* Says a comment was written on GitHub, or posted to it. */
 .hub-mark {
   display: inline-grid;
   place-items: center;

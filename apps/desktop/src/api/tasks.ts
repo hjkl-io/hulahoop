@@ -32,6 +32,8 @@ export interface Comment {
   answersCommentId?: string | null;
   /** The comment this one replies to: an agent's first words of a turn that comment started. */
   repliesToCommentId?: string | null;
+  /** The comment was posted to the task's GitHub issue as well. */
+  postedToHub?: boolean;
   mentions?: Mention[];
 }
 
@@ -108,6 +110,8 @@ export interface Issue {
   hubIssue?: HubIssueRef | null;
   /** Why it is none: `no_milestone`, `next_sync`, `inbound_only` or `no_repository`. Read with the open task only. */
   hubIssueHint?: string | null;
+  /** A comment on this task can be posted to its GitHub issue. Read with the open task only. */
+  canPostToHub?: boolean;
   pinnedCommentId: string | null;
   /** The pinned comment itself: an agent's question, or the server's reason for stopping the task. */
   pinnedComment?: Comment | null;
@@ -233,6 +237,7 @@ export const ISSUE_DETAIL_FIELDS = `
   blockedBy projectName prUrl prNumber fileCount createdAt
   hubIssue { number url authorLogin createdBy }
   hubIssueHint
+  canPostToHub
   pullRequest { id repoId repoName number url state merged headSha baseRef ciState mergeable behindBy canRerunChecks canUpdateBranch upkeepBlockedReason }
   mergeAfter mergeBefore
   parent { id key title priority } waitsOnSubTasks sendOn { asker nextAgent status } resumeOffered ready
@@ -245,7 +250,7 @@ export const ISSUE_DETAIL_FIELDS = `
   subTaskRuns { ${RUN_DETAIL_FIELDS} }
   lumiActions { ${LUMI_ACTION_FIELDS} }
   reviews { id reviewedRunId reviewerRunId verdict body createdAt }
-  comments(newestFirst: true) { id author authorType body pinned createdAt runId answersCommentId repliesToCommentId mentions { type id name } }
+  comments(newestFirst: true) { id author authorType body pinned createdAt runId answersCommentId repliesToCommentId postedToHub mentions { type id name } }
   turnNumber turnLimit nextAgent { id name } runsSinceCap runsExcludedFromCap runLimit moves
   currentRun { ${RUN_FIELDS} waitDetail waitUntil }
 `;
@@ -377,11 +382,12 @@ export async function setIssueReady(issueId: string, ready: boolean): Promise<{ 
   return data.setIssueReady;
 }
 
-export async function addComment(issueId: string, body: string): Promise<void> {
-  await gql(`mutation ($issueId: UUID!, $body: String!) { addComment(issueId: $issueId, body: $body) { id } }`, {
-    issueId,
-    body,
-  });
+/** Comments on a task; with `postToHub`, the comment is posted to the task's GitHub issue as well. */
+export async function addComment(issueId: string, body: string, postToHub = false): Promise<void> {
+  await gql(
+    `mutation ($issueId: UUID!, $body: String!, $postToHub: Boolean) { addComment(issueId: $issueId, body: $body, postToHub: $postToHub) { id } }`,
+    { issueId, body, postToHub },
+  );
 }
 
 export async function loadWorkspaceIssues(workspaceId: string, includeDone = false): Promise<IssueSummary[]> {
