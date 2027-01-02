@@ -41,6 +41,14 @@ describe("the committed serverNeeds.json", () => {
     expect(query.issue.fields.createdAt).toEqual({});
   });
 
+  it("names what the app reads to say what is synced", () => {
+    const { query } = JSON.parse(readFileSync(join(src, "serverNeeds.json"), "utf8"));
+    expect(query.issue.fields.hubIssueHint).toEqual({});
+    expect(query.issues.fields.hubIssueHint).toBeUndefined();
+    expect(query.milestones.fields.hubMilestones).toEqual({ fields: { repository: {}, number: {}, url: {} } });
+    expect(query.projects.fields.repos.fields.issueSyncProblemKind).toEqual({});
+  });
+
   it("is not changed by the introspection request the app sends to compare", () => {
     const text = readFileSync(join(src, "serverNeeds.json"), "utf8");
     expect(text).not.toContain("__schema");

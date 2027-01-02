@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isLinked, linkedCount, linkOrRestore, restoreAt, syncChanges, unlinkAt, withCreatedIds, type DraftRepo } from "./repoLinks";
+import { isLinked, linkedCount, linkOrRestore, restoreAt, syncChanges, syncProps, unlinkAt, withCreatedIds, type DraftRepo } from "./repoLinks";
 
 const saved: DraftRepo = {
   id: "r1",
@@ -99,6 +99,29 @@ describe("syncChanges", () => {
   it("leaves out a removed repository and one with no id", () => {
     expect(syncChanges(unlinkAt([inbound], 0), [{ id: "r1", issueSync: "off" }])).toEqual([]);
     expect(syncChanges([{ ...fresh, issueSync: "inbound" }], [])).toEqual([]);
+  });
+});
+
+describe("syncProps", () => {
+  const draft = { ...saved, issueSync: "off" };
+
+  it("gives the mode chosen here beside what the server has", () => {
+    const stored = { issueSync: "two_way", issueSyncProblem: "It may not write.", issueSyncProblemKind: "issues_write" };
+    expect(syncProps(draft, stored)).toEqual({
+      mode: "off",
+      saved: "two_way",
+      problem: "It may not write.",
+      problemKind: "issues_write",
+    });
+  });
+
+  it("takes a repository the server does not have, or has without a mode, as saved Off", () => {
+    for (const stored of [undefined, {}]) {
+      const props = syncProps({ ...fresh, issueSync: "two_way" }, stored);
+      expect(props).toMatchObject({ mode: "two_way", saved: "off" });
+      expect(props.problem ?? null).toBeNull();
+      expect(props.problemKind ?? null).toBeNull();
+    }
   });
 });
 

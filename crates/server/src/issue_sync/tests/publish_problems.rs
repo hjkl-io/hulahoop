@@ -1,11 +1,67 @@
 //! What stops publishing: a login that may not write, a hub that refuses one
 //! issue or all of them, and a read that failed before.
 
-use super::world::{two_way_world, STRANGER};
+use super::world::{two_way_world, SyncWorld, STRANGER};
 use crate::services::issues::TextField;
+use serde_json::{json, Value};
 
 const MAY_NOT_WRITE: &str =
     "Hulahoop's GitHub App may not write issues in `widgets`. Grant it Issues: Read and write.";
+
+/// The repository's problem and the word for its kind, as the dialog reads them.
+async fn shown(w: &SyncWorld) -> (Value, Value) {
+    let document = format!(
+        r#"{{ projects(workspaceId: "{}") {{ repos {{ id issueSyncProblem issueSyncProblemKind }} }} }}"#,
+        w.workspace
+    );
+    let answer = w.ask(document).await;
+    let repo = &answer["projects"][0]["repos"][0];
+    assert_eq!(repo["id"], json!(w.base.repo));
+    (
+        repo["issueSyncProblem"].clone(),
+        repo["issueSyncProblemKind"].clone(),
+    )
+}
+
+#[tokio::test]
+async fn the_missing_write_permission_is_named_by_a_word() {
+    let w = two_way_world().await;
+    w.round().await;
+    assert_eq!(shown(&w).await, (Value::Null, Value::Null));
+    w.hub().deny_issue_writes();
+    w.round().await;
+    assert_eq!(
+        shown(&w).await,
+        (json!(MAY_NOT_WRITE), json!("issues_write"))
+    );
+}
+
+#[tokio::test]
+async fn a_write_refused_for_want_of_permission_has_the_same_word() {
+    let w = two_way_world().await;
+    w.planned_task("Ours", "").await;
+    w.hub().refuse_issue_writes(Some(403));
+    w.round().await;
+    assert_eq!(
+        shown(&w).await,
+        (json!(MAY_NOT_WRITE), json!("issues_write"))
+    );
+}
+
+#[tokio::test]
+async fn any_other_problem_has_no_word() {
+    let unread = two_way_world().await;
+    unread.hub().refuse_issues(Some(403));
+    let unpublished = two_way_world().await;
+    unpublished.planned_task("Refused", "").await;
+    unpublished.hub().refuse_issue_titled("Refused");
+    for w in [unread, unpublished] {
+        w.round().await;
+        let (problem, kind) = shown(&w).await;
+        assert!(problem.is_string(), "there is a problem to tell apart");
+        assert_eq!(kind, Value::Null, "{problem}");
+    }
+}
 
 #[tokio::test]
 async fn a_login_that_may_not_write_sends_nothing_and_still_reads() {
