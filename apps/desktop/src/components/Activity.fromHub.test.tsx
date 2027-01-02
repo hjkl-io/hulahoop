@@ -44,7 +44,7 @@ const run = {
   finishedAt: "2026-03-01T12:01:00Z",
 } as unknown as Run;
 
-function show(over: Partial<Issue>) {
+const activity = (over: Partial<Issue>) => {
   const issue = {
     id: "i1",
     status: "in_progress",
@@ -55,10 +55,10 @@ function show(over: Partial<Issue>) {
     createdAt: "2026-03-01T09:00:00Z",
     ...over,
   } as unknown as Issue;
-  render(
-    <Activity issue={issue} agents={[]} draft="" onDraft={vi.fn()} onOpenTranscript={vi.fn()} onOpenTask={vi.fn()} onChanged={vi.fn()} onError={vi.fn()} />,
-  );
-}
+  return <Activity issue={issue} agents={[]} draft="" onDraft={vi.fn()} onOpenTranscript={vi.fn()} onOpenTask={vi.fn()} onChanged={vi.fn()} onError={vi.fn()} />;
+};
+
+const show = (over: Partial<Issue>) => render(activity(over));
 
 const rows = () => [...document.querySelectorAll<HTMLElement>(".act-list > li")];
 const kinds = () => rows().map((row) => (row.classList.contains("gh") ? "hub" : row.id));
@@ -127,5 +127,12 @@ describe("the comment box in the activity", () => {
     cleanup();
     show({ canPostToHub: false });
     expect(screen.queryByRole("checkbox")).toBeNull();
+  });
+
+  it("does not carry the tick over to the next task opened", () => {
+    const { rerender } = show({ canPostToHub: true });
+    fireEvent.click(screen.getByRole("checkbox"));
+    rerender(activity({ id: "i2", canPostToHub: true }));
+    expect(screen.getByRole<HTMLInputElement>("checkbox").checked).toBe(false);
   });
 });

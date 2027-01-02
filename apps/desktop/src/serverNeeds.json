@@ -85,7 +85,8 @@
     "addComment": {
       "args": {
         "body": {},
-        "issueId": {}
+        "issueId": {},
+        "postToHub": {}
       },
       "fields": {
         "id": {}
@@ -95,6 +96,7 @@
         "Tasks"
       ],
       "types": [
+        "Boolean",
         "String",
         "UUID"
       ]
@@ -2839,6 +2841,7 @@
         "attempt": {},
         "blockedBy": {},
         "body": {},
+        "canPostToHub": {},
         "comments": {
           "args": {
             "newestFirst": {}
@@ -2858,6 +2861,7 @@
               }
             },
             "pinned": {},
+            "postedToHub": {},
             "repliesToCommentId": {},
             "runId": {}
           }

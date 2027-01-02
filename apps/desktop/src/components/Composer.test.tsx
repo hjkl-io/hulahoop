@@ -128,4 +128,11 @@ describe("Comment and resume beside the tick", () => {
     expect(resume().disabled).toBe(false);
     expect(resume().hasAttribute("title")).toBe(false);
   });
+
+  it("is enabled again once the task stopped offering to post", () => {
+    const { rerender } = render(<Box issue={resumable()} />);
+    fireEvent.click(tick());
+    rerender(<Box issue={task({ status: "blocked", resumeOffered: true, canPostToHub: false })} />);
+    expect(button("Comment and resume").disabled).toBe(false);
+  });
 });

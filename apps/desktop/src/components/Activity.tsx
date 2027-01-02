@@ -3,18 +3,17 @@ import { gql, type Agent, type Comment, type HubIssueRef, type Issue, type Run }
 import type { LumiAction } from "../lumiApi";
 import { shownRuns, taskOfRun, useRollMode } from "../effortRoll";
 import { answerText, commentRoles, openCardComment, underTheirComments, type CommentRole } from "../questionAnswer";
-import { sendComment } from "../commentResumeApi";
 import { sendOnIssue } from "../sendOnApi";
 import { useSplitProposal } from "../splitApi";
 import { useStoppedTurn } from "../turnApi";
 import AnswerActions from "./AnswerActions";
-import ComposerFoot from "./ComposerFoot";
+import Composer from "./Composer";
 import EffortRoll from "./EffortRoll";
 import FromHubRow, { fromHubEntries } from "./FromHubRow";
-import HubComment from "./HubComment";
+import HubComment, { HubMark } from "./HubComment";
 import LumiActivityRow from "./LumiActivityRow";
 import type { MentionCandidate } from "./MentionEditor";
-import { MarkdownView, MentionEditor } from "./prose";
+import { MarkdownView } from "./prose";
 import { Stat } from "./PullRequestChips";
 import { QaComment, QaHead } from "./QuestionAnswer";
 import { readingLine } from "./runReading";
@@ -136,6 +135,7 @@ export function CommentItem({ comment, mentions, role }: { comment: Comment; men
       <div className="act-main">
         <div className="act-head">
           <strong>{name}</strong>
+          {comment.postedToHub ? <HubMark label="Posted to GitHub" /> : null}
           {CHIP[kind] ? <span className="chip">{CHIP[kind]}</span> : null}
           <time className="dim">{fmtWhen(comment.createdAt)}</time>
         </div>
@@ -355,7 +355,6 @@ export default function Activity({
   const [filter, setFilter] = useState<Filter>("all");
   const [mode, setMode] = useRollMode(issue.id);
   const runs = useMemo(() => shownRuns(issue, mode), [issue, mode]);
-  const [sending, setSending] = useState(false);
 
   const agentName = useMemo(() => new Map(agents.map((agent) => [agent.id, agent.name])), [agents]);
   const candidates: MentionCandidate[] = useMemo(
@@ -426,24 +425,6 @@ export default function Activity({
     }
   }
 
-  async function send(resume = false) {
-    const sent = draft;
-    const body = sent.trim();
-    if (!body || sending) return;
-    setSending(true);
-    try {
-      const note = await sendComment(issue.id, body, resume);
-      // Only clear what was sent: text typed while the comment was on its way stays.
-      onDraft((current) => (current === sent ? "" : current));
-      await onChanged();
-      if (note) onError(note);
-    } catch (cause) {
-      onError(cause instanceof Error ? cause.message : String(cause));
-    } finally {
-      setSending(false);
-    }
-  }
-
   return (
     <section className="tsec activity" aria-labelledby="activity-head">
       <div className="tsec-head">
@@ -468,10 +449,17 @@ export default function Activity({
       <EffortRoll issue={issue} mode={mode} onMode={setMode} onOpen={onOpenTask} />
       {issue.waitsOnSubTasks ? <WaitingOnSubTasks issue={issue} onOpen={onOpenTask} /> : null}
       {issue.status === "blocked" && !issue.waitsOnSubTasks ? <BlockedQuestion issue={issue} question={shown} onChanged={onChanged} onError={onError} /> : null}
-      <div className="composer">
-        <MentionEditor value={draft} onChange={(value) => onDraft(() => value)} candidates={candidates} onSubmit={() => void send()} />
-        <ComposerFoot blocked={issue.status === "blocked"} asked={question?.authorType === "agent" && !issue.waitsOnSubTasks} resumeOffered={!!issue.resumeOffered} disabled={sending || !draft.trim()} onSend={(resume) => void send(resume)} />
-      </div>
+      <Composer
+        // A tick to post to GitHub must not carry over to the next task opened.
+        key={issue.id}
+        issue={issue}
+        candidates={candidates}
+        asked={question?.authorType === "agent" && !issue.waitsOnSubTasks}
+        draft={draft}
+        onDraft={onDraft}
+        onChanged={onChanged}
+        onError={onError}
+      />
       {entries.length ? (
         <ol className="act-list">
           {entries.map((entry) =>
